@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Asset, Company, InAssetAppId, Site, User } from '../types/inasset.ts';
+import { Asset, AssetCategory, Company, Employee, InAssetAppId, Site, User } from '../types/inasset.ts';
 import { ExecutiveRollupData } from '../types/itamEam.ts';
 import { HUB_APP_MAP, sortAppsCanonicalOrder } from '../lib/hubApps.ts';
 import { hasPermission } from '../lib/rbacClient.ts';
+import { computeEndUserDeviceSummary } from '../../shared/assetDomainPolicy.ts';
 import { fetchJson } from '../lib/api.ts';
 import { appConfirm, appToast } from '../components/ui/FeedbackProvider.tsx';
 import { HubHandoffInbox } from '../components/hub/HubHandoffInbox.tsx';
@@ -76,6 +77,8 @@ interface InAssetHubViewProps {
   selectedCompanyId: number | null;
   sites?: Site[];
   selectedSiteId?: number | null;
+  employees?: Employee[];
+  categories?: AssetCategory[];
   onSelectSite?: (siteId: number | null) => void;
   asOfDate: string;
   criticalAlertsCount: number;
@@ -138,9 +141,9 @@ const APP_MODULE_LINKS: Record<InAssetAppId, AppQuickLink[]> = {
     { label: 'Users & App RBAC', tab: 'admin-users' },
     { label: 'Master Data & Entities', tab: 'master-data' },
     { label: 'Security & Audit Ledger', tab: 'admin-security' },
-    { label: 'Secret Management (Key Vault)', tab: 'admin-secrets' },
-    { label: 'Backup & Restore', tab: 'admin-backup' },
+    { label: 'Directory & SSO (IIS / Entra)', tab: 'admin-sso' },
     { label: 'Database Migration (SQL Server)', tab: 'admin-db-migration' },
+    { label: 'Secret Management & Backup', tab: 'admin-secrets' },
   ],
   portal: [
     { label: 'My Physical Verification', tab: 'my-verification' },
@@ -170,6 +173,8 @@ export const InAssetHubView: React.FC<InAssetHubViewProps> = ({
   selectedCompanyId,
   sites = [],
   selectedSiteId = null,
+  employees = [],
+  categories = [],
   onSelectSite,
   asOfDate,
   criticalAlertsCount,
@@ -511,6 +516,17 @@ export const InAssetHubView: React.FC<InAssetHubViewProps> = ({
       : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
   }, [visibleSites.length]);
 
+  const userDeviceSummary = useMemo(
+    () =>
+      computeEndUserDeviceSummary({
+        assets: companyAssets ?? assets,
+        employees,
+        categories,
+        companyId: selectedCompanyId,
+      }),
+    [companyAssets, assets, employees, categories, selectedCompanyId]
+  );
+
   return (
     <div className="w-full max-w-[1640px] mx-auto space-y-6 pb-10">
       <section className="ap-surface border rounded-lg overflow-hidden">
@@ -544,7 +560,7 @@ export const InAssetHubView: React.FC<InAssetHubViewProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-5 sm:gap-6 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 ap-divider">
+          <div className="flex items-center gap-4 sm:gap-6 flex-wrap shrink-0 pt-3 lg:pt-0 border-t lg:border-t-0 ap-divider">
             <div className="text-left lg:text-right">
               <div className="text-[11px] font-medium ap-text-muted whitespace-nowrap">
                 Workspaces
@@ -567,6 +583,25 @@ export const InAssetHubView: React.FC<InAssetHubViewProps> = ({
                 {fleetMetrics.activeCount.toLocaleString('en-IN')}
               </div>
             </div>
+
+            {allowedApps.includes('itam') && userDeviceSummary.activeEmployeeCount > 0 && (
+              <>
+                <div className="h-8 w-px" style={{ backgroundColor: 'var(--ap-divider)' }} />
+                <button
+                  type="button"
+                  onClick={() => onOpenApp('itam', 'itam-overview')}
+                  className="text-left lg:text-right cursor-pointer group"
+                  title={`${userDeviceSummary.activeEmployeeCount} active users : ${userDeviceSummary.endUserCount} end-user devices — Open ITAM Overview`}
+                >
+                  <div className="text-[11px] font-medium ap-text-muted group-hover:text-[var(--ap-text)] whitespace-nowrap">
+                    User : Device
+                  </div>
+                  <div className="text-lg font-bold font-mono tabular-nums text-cyan-600 dark:text-cyan-400 leading-tight mt-0.5">
+                    {userDeviceSummary.ratioText}
+                  </div>
+                </button>
+              </>
+            )}
 
             <div className="h-8 w-px bg-slate-200 dark:bg-slate-700" />
 
@@ -652,6 +687,7 @@ export const InAssetHubView: React.FC<InAssetHubViewProps> = ({
         allowedApps={allowedApps}
         onOpenApp={onOpenApp}
         onRollupLoaded={setRollupData}
+        userDeviceRatioText={allowedApps.includes('itam') ? userDeviceSummary.ratioText : undefined}
         portfolioFinancials={{
           grossCost: fleetMetrics.grossCost,
           totalNbv: fleetMetrics.totalNbv,
@@ -666,7 +702,7 @@ export const InAssetHubView: React.FC<InAssetHubViewProps> = ({
 
       {/* Entitled Applications Grid */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold ap-text tracking-tight">
               Your Entitled Applications
@@ -675,12 +711,12 @@ export const InAssetHubView: React.FC<InAssetHubViewProps> = ({
               Access is scoped by your RBAC role ({currentUser.role_code}) and ordered to match sidebar navigation.
             </p>
           </div>
-          <div className="text-xs font-mono tabular-nums ap-text-muted">
+          <div className="text-xs font-mono tabular-nums ap-text-muted shrink-0">
             {orderedApps.length} {orderedApps.length === 1 ? 'application' : 'applications'} available
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
           {orderedApps.map((appId) => {
             const app = HUB_APP_MAP[appId];
             if (!app) return null;
@@ -691,11 +727,11 @@ export const InAssetHubView: React.FC<InAssetHubViewProps> = ({
             return (
               <div
                 key={app.id}
-                className="group ap-surface border rounded-2xl p-6 flex flex-col justify-between transition-all shadow-2xs hover:shadow-md"
+                className="group ap-surface border rounded-2xl p-4 sm:p-6 flex flex-col justify-between transition-all shadow-2xs hover:shadow-md"
               >
                 <div>
                   {/* Card Header */}
-                  <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-start justify-between gap-3 flex-wrap sm:flex-nowrap">
                     <div className="flex items-start gap-3.5 min-w-0">
                       <div
                         className={`w-11 h-11 rounded-xl border ${app.accentBg} ${app.accentBorder} ${app.accentText} flex items-center justify-center shrink-0`}
@@ -728,14 +764,14 @@ export const InAssetHubView: React.FC<InAssetHubViewProps> = ({
                   </p>
 
                   {/* Live App Telemetry Row */}
-                  <div className="mt-5 grid grid-cols-3 gap-3 py-3.5 border-y border-slate-100 dark:border-slate-800/80">
+                  <div className="mt-4 sm:mt-5 grid grid-cols-3 gap-2 sm:gap-3 py-3 sm:py-3.5 border-y border-slate-100 dark:border-slate-800/80">
                     {stats.map((st) => (
                       <div key={st.label} className="min-w-0">
                         <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
                           {st.label}
                         </div>
                         <div
-                          className={`mt-0.5 text-sm font-bold font-mono tabular-nums truncate ${
+                          className={`mt-0.5 text-xs sm:text-sm font-bold font-mono tabular-nums truncate ${
                             st.tone || 'text-slate-900 dark:text-slate-100'
                           }`}
                         >

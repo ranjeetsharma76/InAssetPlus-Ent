@@ -509,3 +509,142 @@ export async function testIisWindowsAuthReadiness(db: IDatabaseProvider): Promis
   });
   return { ok: true, configStatus: 'CONNECTION_TESTED', message: msg, checks };
 }
+
+function readSingleHeader(req: Request, key: string): string {
+  const val = req.headers[key.toLowerCase()];
+  if (Array.isArray(val)) return String(val[0] || '').trim();
+  return typeof val === 'string' ? val.trim() : '';
+}
+
+/**
+ * Non-mutating live HTTP proxy-header inspector for Step 4 of the IIS Setup Wizard.
+ * Never exposes stored Vault secrets and never consumes replay nonces or opens sessions.
+ */
+export async function probeIisLiveRequestHeaders(
+  db: IDatabaseProvider,
+  req: Request
+): Promise<{
+  ok: boolean;
+  directNodeDetected: boolean;
+  summary: string;
+  detectedIdentity: ParsedWindowsIdentity | null;
+  checks: Array<{ id: string; label: string; status: 'PASS' | 'WARN' | 'FAIL'; detail: string }>;
+}> {
+  const provider = await getAuthProviderConfig(db, 'IIS_WINDOWS_AUTH');
+  const config = provider.config as IisWindowsAuthProviderConfig;
+  const proxySecret = await getVaultProviderSecret('IIS_WINDOWS_AUTH');
+  const channel = isRequestFromTrustedProxyChannel(req, config);
+
+  const identityHeaderKey = String(config.identityHeaderName || 'x-iis-logon-user').toLowerCase();
+  const tokenHeaderKey = String(
+    config.proxyTokenHeaderName || 'x-assetplus-iis-proxy-token'
+  ).toLowerCase();
+  const tsHeaderKey = String(
+    config.proxyTimestampHeaderName || 'x-assetplus-iis-proxy-ts'
+  ).toLowerCase();
+
+  const rawIdentity = readSingleHeader(req, identityHeaderKey);
+  const presentedToken = readSingleHeader(req, tokenHeaderKey);
+  const directNodeDetected =
+    !rawIdentity && !presentedToken && isLoopbackIpAddress(channel.sourceAddress);
+
+  const checks: Array<{ id: string; label: string; status: 'PASS' | 'WARN' | 'FAIL'; detail: string }> = [
+    {
+      id: 'probe_channel',
+      label: 'Trusted Proxy Network Channel',
+      status: channel.trusted ? 'PASS' : 'FAIL',
+      detail: channel.trusted
+        ? `Peer '${channel.sourceAddress}' matches trusted ${channel.channelType} allowlist.`
+        : `Peer '${channel.sourceAddress}' is not in trustedProxyIps.`,
+    },
+    {
+      id: 'probe_identity_header',
+      label: `Identity Header (${identityHeaderKey})`,
+      status: rawIdentity ? 'PASS' : directNodeDetected ? 'WARN' : 'FAIL',
+      detail: rawIdentity
+        ? `Header present (${rawIdentity.slice(0, 80)}).`
+        : directNodeDetected
+        ? `No '${identityHeaderKey}' header on this request (expected when browsing directly on Node port 3000 without IIS in front).`
+        : `Missing '${identityHeaderKey}' header from IIS reverse proxy.`,
+    },
+  ];
+
+  let proofOk = false;
+  if (!proxySecret) {
+    checks.push({
+      id: 'probe_vault_proof',
+      label: `Proxy Proof Header (${tokenHeaderKey})`,
+      status: 'FAIL',
+      detail: 'No trusted proxy secret is saved in Secret Vault yet (complete Step 2 first).',
+    });
+  } else if (!presentedToken) {
+    checks.push({
+      id: 'probe_vault_proof',
+      label: `Proxy Proof Header (${tokenHeaderKey})`,
+      status: directNodeDetected ? 'WARN' : 'FAIL',
+      detail: directNodeDetected
+        ? `No '${tokenHeaderKey}' attached on direct Node request.`
+        : `Missing '${tokenHeaderKey}' header. Check IIS web.config serverVariables rule.`,
+    });
+  } else if (config.proxyAuthMode === 'hmac_sha256') {
+    const tsStr = readSingleHeader(req, tsHeaderKey);
+    const nonceStr = readSingleHeader(req, 'x-assetplus-iis-proxy-nonce');
+    const tsNum = Number(tsStr);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const skewOk = Boolean(tsStr) && Number.isFinite(tsNum) && Math.abs(nowSec - tsNum) <= HMAC_MAX_SKEW_SECONDS;
+    const expectedSig = skewOk
+      ? computeIisProxyHmacSignature(proxySecret, tsStr, rawIdentity, nonceStr || undefined)
+      : '';
+    proofOk = skewOk && timingSafeStringEqual(presentedToken.toLowerCase(), expectedSig.toLowerCase());
+    checks.push({
+      id: 'probe_vault_proof',
+      label: `HMAC-SHA256 Proof (${tokenHeaderKey})`,
+      status: proofOk ? 'PASS' : 'FAIL',
+      detail: proofOk
+        ? 'HMAC-SHA256 signature and timestamp verified cleanly against Secret Vault.'
+        : 'HMAC timestamp missing/expired or signature did not match Secret Vault.',
+    });
+  } else {
+    proofOk = timingSafeStringEqual(presentedToken, proxySecret);
+    checks.push({
+      id: 'probe_vault_proof',
+      label: `Shared Secret Proof (${tokenHeaderKey})`,
+      status: proofOk ? 'PASS' : 'FAIL',
+      detail: proofOk
+        ? 'Proxy channel proof matched Secret Vault using timing-safe comparison.'
+        : 'Presented proxy token did not match the Secret Vault secret.',
+    });
+  }
+
+  let detectedIdentity: ParsedWindowsIdentity | null = null;
+  if (rawIdentity) {
+    try {
+      detectedIdentity = parseWindowsDomainIdentity(rawIdentity, {
+        requireDomainQualification: Boolean(config.requireDomainQualification),
+        allowedDomains: Array.isArray(config.allowedDomains) ? config.allowedDomains : [],
+      });
+      checks.push({
+        id: 'probe_domain_parse',
+        label: 'AD Domain & Username Policy',
+        status: 'PASS',
+        detail: `Normalized Windows identity '${detectedIdentity.canonicalSubject}' matches domain policy.`,
+      });
+    } catch (err: any) {
+      checks.push({
+        id: 'probe_domain_parse',
+        label: 'AD Domain & Username Policy',
+        status: 'FAIL',
+        detail: err?.message || 'Windows identity failed domain policy validation.',
+      });
+    }
+  }
+
+  const ok = Boolean(channel.trusted && rawIdentity && proofOk && detectedIdentity);
+  const summary = ok
+    ? `Live IIS handshake verified for '${detectedIdentity!.canonicalSubject}'.`
+    : directNodeDetected
+    ? 'Direct Node connection detected (not routed through IIS yet). Open AssetPlus via your IIS URL after running the Step 3 PowerShell script to verify live headers.'
+    : 'IIS header probe detected configuration or header mismatches. Review failed checks below.';
+
+  return { ok, directNodeDetected, summary, detectedIdentity, checks };
+}

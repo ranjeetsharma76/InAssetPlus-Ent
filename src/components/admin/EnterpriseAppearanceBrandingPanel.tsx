@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Building2,
@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Save,
   ShieldCheck,
+  Upload,
 } from 'lucide-react';
 import { Company, User } from '../../types/inasset.ts';
 import { fetchJson } from '../../lib/api.ts';
@@ -21,8 +22,11 @@ import {
   EnterprisePaletteId,
   validateSafeHexColor,
 } from '../../lib/theme.ts';
+import { sanitizeSafeLogoUrl } from '../../../shared/urlSafety.ts';
 import { useTheme } from '../theme/ThemeProvider.tsx';
 import { EnterprisePalettePicker } from '../theme/ThemeSwitcher.tsx';
+import { StatutoryRuleTrigger } from '../help/StatutoryRuleTrigger.tsx';
+import { TenantBrandLogo } from '../ui/EnterprisePrimitives.tsx';
 
 interface OrganizationAppearanceState {
   organizationName: string;
@@ -113,6 +117,30 @@ export const EnterpriseAppearanceBrandingPanel: React.FC<
   const [compSaving, setCompSaving] = useState(false);
   const [compError, setCompError] = useState<string | null>(null);
   const [compSuccess, setCompSuccess] = useState<string | null>(null);
+  const orgLogoInputRef = useRef<HTMLInputElement | null>(null);
+  const compLogoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const readRasterLogoFile = (
+    file: File | undefined,
+    onDone: (dataUrl: string) => void,
+    onErr: (msg: string) => void
+  ) => {
+    if (!file) return;
+    const ALLOWED = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+    if (!ALLOWED.has(file.type.toLowerCase())) {
+      onErr('Unsupported image type. Use PNG, JPEG, WebP, or GIF (SVG is blocked for security).');
+      return;
+    }
+    if (file.size > 1.4 * 1024 * 1024) {
+      onErr('Logo file size must be less than 1.4MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') onDone(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
 
   useEffect(() => {
     if (!targetCompanyId && companies.length > 0) {
@@ -194,6 +222,10 @@ export const EnterpriseAppearanceBrandingPanel: React.FC<
       setOrgError(primaryErr || accentErr);
       return;
     }
+    if (orgForm.logoUrl.trim() && !sanitizeSafeLogoUrl(orgForm.logoUrl.trim())) {
+      setOrgError('Organization Logo URL must be a valid local path (/...), http(s) URL, or PNG/JPEG/WebP/GIF image.');
+      return;
+    }
 
     setOrgSaving(true);
     setOrgError(null);
@@ -243,6 +275,10 @@ export const EnterpriseAppearanceBrandingPanel: React.FC<
       setOrgError(primaryErr || accentErr);
       return;
     }
+    if (orgForm.logoUrl.trim() && !sanitizeSafeLogoUrl(orgForm.logoUrl.trim())) {
+      setOrgError('Organization Logo URL must be a valid local path (/...), http(s) URL, or PNG/JPEG/WebP/GIF image.');
+      return;
+    }
     setOrgError(null);
     previewAppearance(orgForm.defaultPalette, orgForm.defaultMode, {
       primaryColorOverride: orgForm.primaryColorOverride.trim() || null,
@@ -257,6 +293,10 @@ export const EnterpriseAppearanceBrandingPanel: React.FC<
     const accentErr = validateHexInput(compForm.accentColorOverride, 'Company accent colour');
     if (primaryErr || accentErr) {
       setCompError(primaryErr || accentErr);
+      return;
+    }
+    if (compForm.logoUrl.trim() && !sanitizeSafeLogoUrl(compForm.logoUrl.trim())) {
+      setCompError('Company Logo URL must be a valid local path (/...), http(s) URL, or PNG/JPEG/WebP/GIF image.');
       return;
     }
 
@@ -312,6 +352,10 @@ export const EnterpriseAppearanceBrandingPanel: React.FC<
       setCompError(primaryErr || accentErr);
       return;
     }
+    if (compForm.logoUrl.trim() && !sanitizeSafeLogoUrl(compForm.logoUrl.trim())) {
+      setCompError('Company Logo URL must be a valid local path (/...), http(s) URL, or PNG/JPEG/WebP/GIF image.');
+      return;
+    }
     setCompError(null);
     previewAppearance(
       compForm.paletteId || orgForm.defaultPalette,
@@ -352,25 +396,35 @@ export const EnterpriseAppearanceBrandingPanel: React.FC<
             Configure organization-wide default palettes, Light/Dark/System mode policies, and per-company branding overrides with WCAG AA contrast safety.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            void syncForSession(currentUser.id, selectedCompanyId);
-            void loadOrganizationSettings();
-            if (targetCompanyId && canReadCompany) {
-              void loadCompanyBranding(targetCompanyId);
-            }
-          }}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer self-start"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          <span>Refresh Settings</span>
-        </button>
+        <div className="flex items-center gap-2 flex-wrap self-start">
+          <StatutoryRuleTrigger
+            category="ALL"
+            initialTab="platform"
+            initialPlatformArea="BRANDING_APPEARANCE"
+            label="Branding & Logo Guide"
+            ruleBookRef="Org vs Company Precedence"
+            pageTitleHint="Organization & Company Branding Hierarchy"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              void syncForSession(currentUser.id, selectedCompanyId);
+              void loadOrganizationSettings();
+              if (targetCompanyId && canReadCompany) {
+                void loadCompanyBranding(targetCompanyId);
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Refresh Settings</span>
+          </button>
+        </div>
       </div>
 
       {/* Section 1: Organization-Wide Default Appearance */}
       {canReadOrg && (
-        <form onSubmit={handleSaveOrg} className="rounded-xl border ap-surface shadow-xs overflow-hidden">
+        <form onSubmit={handleSaveOrg} autoComplete="off" className="rounded-xl border ap-surface shadow-xs overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg ap-badge-primary border flex items-center justify-center">
@@ -418,16 +472,52 @@ export const EnterpriseAppearanceBrandingPanel: React.FC<
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1.5">Organization Logo URL</label>
-                <input
-                  type="text"
-                  value={orgForm.logoUrl}
-                  disabled={!canUpdateOrg || orgLoading}
-                  onChange={(e) => setOrgForm((s) => ({ ...s, logoUrl: e.target.value }))}
-                  placeholder="/inteva-logo-white.png or https://..."
-                  maxLength={512}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs disabled:opacity-60"
-                />
+                <label className="block text-xs font-semibold mb-1.5">Organization Logo (Sign-in &amp; Default Header)</label>
+                <div className="flex items-center gap-2">
+                  <div className="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-900 p-1 flex items-center justify-center shrink-0">
+                    {orgForm.logoUrl ? (
+                      <img src={orgForm.logoUrl} alt="Org Logo" className="w-full h-full object-contain" />
+                    ) : (
+                      <Globe className="w-4 h-4 text-slate-400" />
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    value={orgForm.logoUrl}
+                    disabled={!canUpdateOrg || orgLoading}
+                    onChange={(e) => setOrgForm((s) => ({ ...s, logoUrl: e.target.value }))}
+                    placeholder="/org-logo-white.png or https://..."
+                    className="flex-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs disabled:opacity-60"
+                  />
+                  <input
+                    type="file"
+                    ref={orgLogoInputRef}
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      readRasterLogoFile(
+                        f,
+                        (url) => {
+                          setOrgError(null);
+                          setOrgForm((s) => ({ ...s, logoUrl: url }));
+                        },
+                        (msg) => setOrgError(msg)
+                      );
+                    }}
+                  />
+                  {canUpdateOrg && (
+                    <button
+                      type="button"
+                      onClick={() => orgLogoInputRef.current?.click()}
+                      className="px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0 inline-flex items-center gap-1"
+                      title="Upload PNG/JPEG/WebP/GIF logo (<1.4MB)"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Upload</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -551,7 +641,7 @@ export const EnterpriseAppearanceBrandingPanel: React.FC<
 
       {/* Section 2: Company-Specific Branding Overrides */}
       {companies.length > 0 && (
-        <form onSubmit={handleSaveCompany} className="rounded-xl border ap-surface shadow-xs overflow-hidden">
+        <form onSubmit={handleSaveCompany} autoComplete="off" className="rounded-xl border ap-surface shadow-xs overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg ap-badge-primary border flex items-center justify-center">
@@ -603,18 +693,73 @@ export const EnterpriseAppearanceBrandingPanel: React.FC<
               <>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold mb-1.5">Company Logo URL</label>
-                    <input
-                      type="text"
-                      value={compForm.logoUrl}
-                      disabled={!canUpdateCompany}
-                      onChange={(e) =>
-                        setCompForm((s) => (s ? { ...s, logoUrl: e.target.value } : s))
-                      }
-                      placeholder="/company-logo.png or https://..."
-                      maxLength={512}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs disabled:opacity-60"
-                    />
+                    <label className="block text-xs font-semibold mb-1.5">
+                      Company Logo (Synced with Master Data &rarr; Legal Entities)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <div className="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1 flex items-center justify-center shrink-0 overflow-hidden">
+                        {compForm.logoUrl ? (
+                          <TenantBrandLogo
+                            src={compForm.logoUrl}
+                            alt={compForm.companyName}
+                            surface="light"
+                            className="w-full h-full"
+                            imgClassName="w-full h-full object-contain"
+                          />
+                        ) : (
+                          <Building2 className="w-4 h-4 text-slate-400" />
+                        )}
+                      </div>
+                      <input
+                        type="text"
+                        value={compForm.logoUrl}
+                        disabled={!canUpdateCompany}
+                        onChange={(e) =>
+                          setCompForm((s) => (s ? { ...s, logoUrl: e.target.value } : s))
+                        }
+                        placeholder="Leave blank to inherit Organization logo"
+                        className="flex-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs disabled:opacity-60"
+                      />
+                      <input
+                        type="file"
+                        ref={compLogoInputRef}
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          readRasterLogoFile(
+                            f,
+                            (url) => {
+                              setCompError(null);
+                              setCompForm((s) => (s ? { ...s, logoUrl: url } : s));
+                            },
+                            (msg) => setCompError(msg)
+                          );
+                        }}
+                      />
+                      {canUpdateCompany && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => compLogoInputRef.current?.click()}
+                            className="px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0 inline-flex items-center gap-1"
+                            title="Upload PNG/JPEG/WebP/GIF logo (<1.4MB)"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>Upload</span>
+                          </button>
+                          {compForm.logoUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setCompForm((s) => (s ? { ...s, logoUrl: '' } : s))}
+                              className="px-2 py-2 text-rose-600 dark:text-rose-400 text-xs font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg cursor-pointer shrink-0"
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
                   </div>
                   <div>
                     <label className="block text-xs font-semibold mb-1.5">Company Time Zone</label>

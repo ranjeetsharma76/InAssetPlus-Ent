@@ -33,6 +33,11 @@ import {
   parseSpreadsheetInput,
 } from '../assetImportService.ts';
 import { appendAuditLog } from '../services/auditLedgerService.ts';
+import {
+  classifyCategoryDomain,
+  isCategoryAllowedInDomain,
+  normalizeAssetDomain,
+} from '../../shared/assetDomainPolicy.ts';
 
 export function registerAssetRoutes(app: Express) {
   // ==========================================
@@ -404,6 +409,7 @@ export function registerAssetRoutes(app: Express) {
       department_id,
       status,
       condition_code,
+      asset_domain,
       as_of_date,
     } = req.query;
 
@@ -461,6 +467,11 @@ export function registerAssetRoutes(app: Express) {
     if (condition_code && condition_code !== 'ALL') {
       query += ' AND a.condition_code = ?';
       params.push(condition_code);
+    }
+    const domainFilter = typeof asset_domain === 'string' ? asset_domain.trim().toUpperCase() : '';
+    if (domainFilter === 'ITAM' || domainFilter === 'EAM') {
+      query += ` AND COALESCE(a.asset_domain, 'ITAM') = ?`;
+      params.push(domainFilter);
     }
 
     if (search) {
@@ -862,6 +873,7 @@ export function registerAssetRoutes(app: Express) {
 
       const {
         company_id,
+        asset_domain,
         asset_tag,
         name,
         description,
@@ -1086,6 +1098,33 @@ export function registerAssetRoutes(app: Express) {
         return res.status(400).json({ error: 'Cannot register a new asset directly in DISPOSED or WRITTEN_OFF status.' });
       }
 
+      const categoryRow = await activeDb.queryOne<{ id: number; code: string; name: string }>(
+        'SELECT id, code, name FROM asset_categories WHERE id = ?',
+        [Number(category_id)]
+      );
+      if (!categoryRow) {
+        return res.status(400).json({ error: 'Selected Asset Category does not exist.' });
+      }
+      const explicitDomain =
+        asset_domain !== undefined && asset_domain !== null && String(asset_domain).trim() !== ''
+          ? String(asset_domain).trim().toUpperCase()
+          : '';
+      if (explicitDomain && explicitDomain !== 'ITAM' && explicitDomain !== 'EAM') {
+        return res.status(400).json({ error: "asset_domain must be either 'ITAM' or 'EAM'." });
+      }
+      const inferredFromCategory = classifyCategoryDomain(categoryRow);
+      const resolvedAssetDomain =
+        explicitDomain === 'ITAM' || explicitDomain === 'EAM'
+          ? (explicitDomain as 'ITAM' | 'EAM')
+          : inferredFromCategory === 'EAM'
+          ? 'EAM'
+          : 'ITAM';
+      if (!isCategoryAllowedInDomain(categoryRow, resolvedAssetDomain)) {
+        return res.status(400).json({
+          error: `Domain mismatch: Category '${categoryRow.name}' (${categoryRow.code}) belongs to ${inferredFromCategory} and cannot be registered under ${resolvedAssetDomain}.`,
+        });
+      }
+
       // Transactionally allocate next sequence number
       const created = await activeDb.withTransaction(async (tx) => {
         const seqRow = await tx.queryOne<{ last_value: number }>(
@@ -1113,7 +1152,7 @@ export function registerAssetRoutes(app: Express) {
         // Insert Asset
         const newAssetId = await tx.executeInsert(
           `INSERT INTO assets (
-             company_id, asset_number, asset_tag, name, description, category_id, asset_class_id,
+             company_id, asset_domain, asset_number, asset_tag, name, description, category_id, asset_class_id,
              serial_number, manufacturer, model, hostname, site_id, department_id, assigned_employee_id,
              acquisition_vendor_id, amc_vendor_id, purchase_order_number, acquisition_date, acquisition_cost,
              currency_code, capitalization_type, ownership_type, status, condition_code,
@@ -1122,7 +1161,7 @@ export function registerAssetRoutes(app: Express) {
              hsn_code, itc_eligibility, itc_claimed_amount, gst_rate_pct, shift_mode, residual_justification,
              created_at, created_by_user_id, updated_at, updated_by_user_id
            ) VALUES (
-             ?, ?, ?, ?, ?, ?, ?,
+             ?, ?, ?, ?, ?, ?, ?, ?,
              ?, ?, ?, ?, ?, ?, ?,
              ?, ?, ?, ?, ?,
              ?, ?, ?, ?, ?,
@@ -1133,6 +1172,7 @@ export function registerAssetRoutes(app: Express) {
            )`,
           [
             targetCompanyId,
+            resolvedAssetDomain,
             assetNumber,
             asset_tag || null,
             name,
@@ -1306,6 +1346,7 @@ export function registerAssetRoutes(app: Express) {
       const currentUser: AuthenticatedUser = (req as any).user;
       const {
         company_id,
+        asset_domain,
         csv_content,
         file_base64,
         rows,
@@ -1398,6 +1439,7 @@ export function registerAssetRoutes(app: Express) {
           : Buffer.from(JSON.stringify(parsed.rows), 'utf8');
       const fileSha256 = crypto.createHash('sha256').update(rawHashSource).digest('hex');
 
+      const importDomainRaw = typeof asset_domain === 'string' ? asset_domain.trim().toUpperCase() : '';
       const result = await executeValidatedAssetImport(currentUser, targetCompanyId, parsed.rows, {
         filename:
           typeof filename === 'string' && filename.trim()
@@ -1408,6 +1450,7 @@ export function registerAssetRoutes(app: Express) {
         skipInvalidOrDuplicates: skip_invalid_or_duplicates !== false,
         autoCreateLocations: Boolean(auto_create_locations),
         openingBalanceStatus: isFinanceOrAdmin ? 'APPROVED' : 'DRAFT',
+        assetDomain: importDomainRaw === 'ITAM' || importDomainRaw === 'EAM' ? importDomainRaw : undefined,
       });
 
       if (!result.success) {
@@ -1476,6 +1519,28 @@ export function registerAssetRoutes(app: Express) {
       const asset_tag = cleanOptStr(body.asset_tag, existing.asset_tag);
       const description = cleanOptStr(body.description, existing.description);
       const category_id = body.category_id !== undefined ? Number(body.category_id) : existing.category_id;
+      const requestedDomainRaw =
+        body.asset_domain !== undefined && body.asset_domain !== null && String(body.asset_domain).trim() !== ''
+          ? String(body.asset_domain).trim().toUpperCase()
+          : '';
+      if (requestedDomainRaw && requestedDomainRaw !== 'ITAM' && requestedDomainRaw !== 'EAM') {
+        return res.status(400).json({ error: "asset_domain must be either 'ITAM' or 'EAM'." });
+      }
+      const nextAssetDomain = requestedDomainRaw
+        ? (requestedDomainRaw as 'ITAM' | 'EAM')
+        : normalizeAssetDomain(existing.asset_domain, 'ITAM');
+      const editCategoryRow = await activeDb.queryOne<{ id: number; code: string; name: string }>(
+        'SELECT id, code, name FROM asset_categories WHERE id = ?',
+        [Number(category_id)]
+      );
+      if (!editCategoryRow) {
+        return res.status(400).json({ error: 'Selected Asset Category does not exist.' });
+      }
+      if (!isCategoryAllowedInDomain(editCategoryRow, nextAssetDomain)) {
+        return res.status(400).json({
+          error: `Domain mismatch: Category '${editCategoryRow.name}' (${editCategoryRow.code}) cannot be assigned to a ${nextAssetDomain} asset.`,
+        });
+      }
       const asset_class_id = cleanOptNum(body.asset_class_id, existing.asset_class_id);
       const serial_number = cleanOptStr(body.serial_number, existing.serial_number);
       const manufacturer = cleanOptStr(body.manufacturer, existing.manufacturer);
@@ -1687,7 +1752,7 @@ export function registerAssetRoutes(app: Express) {
       await activeDb.withTransaction(async (tx) => {
         await tx.execute(
           `UPDATE assets SET
-             asset_tag = ?, name = ?, description = ?, category_id = ?, asset_class_id = ?, serial_number = ?,
+             asset_domain = ?, asset_tag = ?, name = ?, description = ?, category_id = ?, asset_class_id = ?, serial_number = ?,
              manufacturer = ?, model = ?, hostname = ?, site_id = ?, department_id = ?,
              acquisition_vendor_id = ?, amc_vendor_id = ?, purchase_order_number = ?, ownership_type = ?,
              acquisition_date = ?, acquisition_cost = ?,
@@ -1698,6 +1763,7 @@ export function registerAssetRoutes(app: Express) {
              updated_at = ?, updated_by_user_id = ?
            WHERE id = ?`,
           [
+            nextAssetDomain,
             asset_tag,
             name,
             description,

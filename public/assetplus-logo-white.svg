@@ -1,0 +1,38 @@
+<svg width="340" height="80" viewBox="0 0 340 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="apBgW" x1="16" y1="14" x2="64" y2="66" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="52%" stop-color="#1649C8"/>
+      <stop offset="100%" stop-color="#0B2A85"/>
+    </linearGradient>
+    <linearGradient id="apRimW" x1="40" y1="13" x2="40" y2="67" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#1E3A8A" stop-opacity="0.3"/>
+    </linearGradient>
+    <linearGradient id="apWhiteW" x1="34" y1="26" x2="34" y2="55" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E2E8F0"/>
+    </linearGradient>
+    <linearGradient id="apGoldW" x1="46" y1="24" x2="60" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="48%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+    <linearGradient id="apPlusTextW" x1="168" y1="22" x2="230" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="45%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(8, 12) scale(1.4)">
+    <rect x="1.25" y="1.25" width="37.5" height="37.5" rx="9.5" fill="url(#apBgW)" stroke="url(#apRimW)" stroke-width="1"/>
+    <path fill-rule="evenodd" clip-rule="evenodd" d="M14.7 10.6H19.3L22.8 19.9L19.8 25.8H13.5L11.8 30.4H7.3L14.7 10.6ZM17 14.5L14.3 21.8H19.7L17 14.5Z" fill="url(#apWhiteW)"/>
+    <path d="M23.7 22.3L26.7 30.4H22.1L20.8 27L23.7 22.3Z" fill="url(#apWhiteW)"/>
+    <path d="M28.5 8.8H31.1V12.5H34.8V15.1H31.1V18.8H28.5V15.1H24.8V12.5H28.5V8.8Z" fill="url(#apGoldW)"/>
+  </g>
+  <text x="76" y="51" font-family="'Segoe UI', Inter, Arial, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.8">
+    <tspan fill="#FFFFFF">Asset</tspan><tspan fill="url(#apPlusTextW)">Plus</tspan>
+  </text>
+  <rect x="228" y="25" width="2" height="30" rx="1" fill="#F59E0B" fill-opacity="0.85"/>
+  <text x="242" y="45" font-family="'Segoe UI', Inter, Arial, sans-serif" font-size="12.5" font-weight="700" letter-spacing="3.5" fill="#CBD5E1">ENTERPRISE</text>
+</svg>

@@ -20,6 +20,7 @@ interface EnterpriseLifecycleWorkbenchProps {
   currentUser: User | null;
   assets: Asset[];
   selectedCompanyId?: number | null;
+  domain?: 'ITAM' | 'EAM' | 'ALL';
   onRefreshAssets?: () => void;
 }
 
@@ -28,6 +29,7 @@ type WorkbenchSubTab = 'transfers' | 'restructures' | 'retirements' | 'import-ba
 export const EnterpriseLifecycleWorkbench: React.FC<EnterpriseLifecycleWorkbenchProps> = ({
   assets,
   selectedCompanyId,
+  domain = 'ALL',
   onRefreshAssets,
 }) => {
   const [activeTab, setActiveTab] = useState<WorkbenchSubTab>('transfers');
@@ -71,15 +73,22 @@ export const EnterpriseLifecycleWorkbench: React.FC<EnterpriseLifecycleWorkbench
   const [retReason, setRetReason] = useState('');
 
   const querySuffix = selectedCompanyId ? `?company_id=${selectedCompanyId}` : '';
+  const domainQuerySuffix = (() => {
+    const params = new URLSearchParams();
+    if (selectedCompanyId) params.set('company_id', String(selectedCompanyId));
+    if (domain === 'ITAM' || domain === 'EAM') params.set('asset_domain', domain);
+    const qs = params.toString();
+    return qs ? `?${qs}` : '';
+  })();
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const [trfRes, restRes, retRes, batchRes, compRes, siteRes] = await Promise.all([
-        fetchJson<any[]>(`/api/lifecycle/transfers${querySuffix}`).catch(() => []),
-        fetchJson<any[]>(`/api/lifecycle/restructures${querySuffix}`).catch(() => []),
-        fetchJson<any[]>(`/api/lifecycle/retirements${querySuffix}`).catch(() => []),
+        fetchJson<any[]>(`/api/lifecycle/transfers${domainQuerySuffix}`).catch(() => []),
+        fetchJson<any[]>(`/api/lifecycle/restructures${domainQuerySuffix}`).catch(() => []),
+        fetchJson<any[]>(`/api/lifecycle/retirements${domainQuerySuffix}`).catch(() => []),
         fetchJson<any[]>(`/api/assets/import-batches${querySuffix}`).catch(() => []),
         fetchJson<any[]>('/api/master/companies').catch(() => []),
         fetchJson<any[]>('/api/master/sites').catch(() => []),
@@ -95,7 +104,7 @@ export const EnterpriseLifecycleWorkbench: React.FC<EnterpriseLifecycleWorkbench
     } finally {
       setLoading(false);
     }
-  }, [querySuffix]);
+  }, [querySuffix, domainQuerySuffix]);
 
   useEffect(() => {
     loadData();
@@ -704,7 +713,7 @@ export const EnterpriseLifecycleWorkbench: React.FC<EnterpriseLifecycleWorkbench
                 <option value="WRITE_OFF">WRITE OFF</option>
                 <option value="DONATION">DONATION</option>
                 <option value="THEFT_LOSS">THEFT / LOSS</option>
-                <option value="BUYBACK">BUYBACK</option>
+                {domain !== 'EAM' && <option value="BUYBACK">BUYBACK</option>}
               </select>
               <input
                 type="date"

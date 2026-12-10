@@ -2153,10 +2153,11 @@ export async function reviewRetirementRequest(
 export async function listTransferRequests(
   db: IDatabaseProvider,
   scopedCompanyId: number | null,
-  statusFilter?: string | null
+  statusFilter?: string | null,
+  assetDomain?: string | null
 ): Promise<any[]> {
   let sql = `
-    SELECT tr.*, a.asset_number, a.name AS asset_name,
+    SELECT tr.*, a.asset_number, a.name AS asset_name, COALESCE(a.asset_domain, 'ITAM') AS asset_domain,
            fc.code AS from_company_code, fc.name AS from_company_name,
            tc.code AS to_company_code, tc.name AS to_company_name,
            fs.name AS from_site_name, ts.name AS to_site_name,
@@ -2179,6 +2180,10 @@ export async function listTransferRequests(
   if (statusFilter) {
     sql += ' AND tr.status = ?';
     params.push(statusFilter.toUpperCase());
+  }
+  if (assetDomain && (assetDomain === 'ITAM' || assetDomain === 'EAM')) {
+    sql += " AND COALESCE(a.asset_domain, 'ITAM') = ?";
+    params.push(assetDomain);
   }
   sql += ' ORDER BY tr.id DESC';
   return db.queryAll<any>(sql, params);

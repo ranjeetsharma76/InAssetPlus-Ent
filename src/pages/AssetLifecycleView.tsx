@@ -165,6 +165,7 @@ export const AssetLifecycleView: React.FC<AssetLifecycleViewProps> = ({
           currentUser={currentUser}
           assets={domainAssets}
           selectedCompanyId={selectedCompanyId ?? null}
+          domain={domain}
           onRefreshAssets={onRefreshAssets}
         />
       )}

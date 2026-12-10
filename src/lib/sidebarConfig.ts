@@ -573,17 +573,24 @@ export function buildConsolidatedSidebarSections(params: {
           'admin-users',
           'admin-appearance',
           'admin-backup',
+          'admin-automation',
+          'admin-setup',
+          'admin-sso',
           'admin-secrets',
           'admin-db-migration',
-          'admin-automation',
         ],
         subItems: [
           { id: 'admin-users', label: 'Users & Access', workspace: 'admin', tab: 'admin-users' },
           { id: 'admin-appearance', label: 'Appearance & Branding', workspace: 'admin', tab: 'admin-appearance' },
-          { id: 'admin-secrets', label: 'Secret Management', workspace: 'admin', tab: 'admin-secrets' },
           { id: 'admin-backup', label: 'Backup & Restore', workspace: 'admin', tab: 'admin-backup' },
-          { id: 'admin-db-migration', label: 'Database Migration', workspace: 'admin', tab: 'admin-db-migration' },
           { id: 'admin-automation', label: 'Notifications & Integrations', workspace: 'admin', tab: 'admin-automation' },
+          {
+            id: 'admin-setup',
+            label: 'Platform Setup & Infra',
+            workspace: 'admin',
+            tab: 'admin-setup',
+            matchTabs: ['admin-setup', 'admin-sso', 'admin-db-migration', 'admin-secrets'],
+          },
         ],
       }
     );
@@ -836,14 +843,13 @@ export function buildSidebarNavItems(
       ];
     case 'admin':
       return [
-        { id: 'admin-users', label: 'Users & Access', description: 'App access, roles & AD/SSO', icon: Users, badge: null },
+        { id: 'admin-users', label: 'Users & Access', description: 'Users, RBAC roles & delegations', icon: Users, badge: null },
         { id: 'master-data', label: 'Master Data', description: 'Enterprise Master Data', icon: Database, badge: null },
         { id: 'admin-security', label: 'Governance', description: 'Risk, Compliance & Audit', icon: ShieldAlert, badge: null },
-        { id: 'admin-secrets', label: 'Secret Management', description: 'RMK/DEK keys, vault & DR recovery', icon: KeyRound, badge: null },
-        { id: 'admin-backup', label: 'Backup & Restore', description: 'Snapshots, schedules & recovery', icon: HardDriveDownload, badge: null },
         { id: 'admin-appearance', label: 'Appearance & Branding', description: 'Org palettes, modes & company themes', icon: Palette, badge: null },
-        { id: 'admin-db-migration', label: 'Database Migration', description: 'SQLite to SQL Server cutover & sync', icon: ArrowRightLeft, badge: null },
+        { id: 'admin-backup', label: 'Backup & Restore', description: 'Snapshots, schedules & recovery', icon: HardDriveDownload, badge: null },
         { id: 'admin-automation', label: 'Notifications & Integrations', description: 'Webhooks, ERP hooks, DLQ & automation', icon: Webhook, badge: null },
+        { id: 'admin-setup', label: 'Platform Setup & Infra', description: 'AD/IIS SSO, SQL Migration & Secret Vault', icon: ArrowRightLeft, badge: null },
       ];
     case 'portal':
       return [

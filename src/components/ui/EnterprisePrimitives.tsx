@@ -13,7 +13,7 @@ import {
 import { useTheme } from '../theme/ThemeProvider.tsx';
 
 /* -------------------------------------------------------------------------- */
-/* AssetPlus Brand Mark (Clean geometric inline SVG using theme tokens)        */
+/* AssetPlus Brand Mark & Executive Lockup (Crisp geometric SVG brand system)  */
 /* -------------------------------------------------------------------------- */
 
 export interface AssetPlusLogoMarkProps {
@@ -22,40 +22,261 @@ export interface AssetPlusLogoMarkProps {
 }
 
 export const AssetPlusLogoMark: React.FC<AssetPlusLogoMarkProps> = ({
-  size = 28,
+  size = 30,
   className = '',
-}) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 32 32"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    aria-hidden="true"
-    className={`shrink-0 ${className}`}
-  >
-    <rect
-      x="1.5"
-      y="1.5"
-      width="29"
-      height="29"
-      rx="7"
-      fill="var(--ap-primary)"
-      stroke="var(--ap-primary-hover)"
-      strokeWidth="1"
-    />
-    <path
-      d="M8.5 22.5L13.6 9.5H16.4L21.5 22.5H18.8L17.6 19.2H12.4L11.2 22.5H8.5ZM13.2 16.9H16.8L15 12L13.2 16.9Z"
-      fill="var(--ap-primary-fg)"
-    />
-    <path
-      d="M22.5 8.5V14.5M19.5 11.5H25.5"
-      stroke="var(--ap-accent)"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-    />
-  </svg>
-);
+}) => {
+  const uid = useId().replace(/:/g, '');
+  const bgId = `ap-bg-${uid}`;
+  const rimId = `ap-rim-${uid}`;
+  const whiteId = `ap-w-${uid}`;
+  const goldId = `ap-g-${uid}`;
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 40 40"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      className={`shrink-0 ${className}`}
+    >
+      <defs>
+        <linearGradient id={bgId} x1="4" y1="2" x2="36" y2="38" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#2563EB" />
+          <stop offset="52%" stopColor="#1649C8" />
+          <stop offset="100%" stopColor="#0B2A85" />
+        </linearGradient>
+        <linearGradient id={rimId} x1="20" y1="1" x2="20" y2="39" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#93C5FD" stopOpacity="0.6" />
+          <stop offset="100%" stopColor="#1E3A8A" stopOpacity="0.32" />
+        </linearGradient>
+        <linearGradient id={whiteId} x1="17" y1="10" x2="17" y2="31" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="100%" stopColor="#E2E8F0" />
+        </linearGradient>
+        <linearGradient id={goldId} x1="25" y1="9" x2="35" y2="19" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FEF08A" />
+          <stop offset="48%" stopColor="#F59E0B" />
+          <stop offset="100%" stopColor="#EA580C" />
+        </linearGradient>
+      </defs>
+      <rect
+        x="1.25"
+        y="1.25"
+        width="37.5"
+        height="37.5"
+        rx="9.5"
+        fill={`url(#${bgId})`}
+        stroke={`url(#${rimId})`}
+        strokeWidth="1"
+      />
+      {/* Signature sliced geometric A */}
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M14.7 10.6H19.3L22.8 19.9L19.8 25.8H13.5L11.8 30.4H7.3L14.7 10.6ZM17 14.5L14.3 21.8H19.7L17 14.5Z"
+        fill={`url(#${whiteId})`}
+      />
+      {/* Detached lower-right geometric wedge */}
+      <path d="M23.7 22.3L26.7 30.4H22.1L20.8 27L23.7 22.3Z" fill={`url(#${whiteId})`} />
+      {/* Precision amber-gold Plus */}
+      <path
+        d="M28.5 8.8H31.1V12.5H34.8V15.1H31.1V18.8H28.5V15.1H24.8V12.5H28.5V8.8Z"
+        fill={`url(#${goldId})`}
+      />
+    </svg>
+  );
+};
+
+export interface AssetPlusBrandLockupProps {
+  layout?: 'stacked' | 'horizontal';
+  surface?: 'dark' | 'light';
+  size?: 'sm' | 'md' | 'lg';
+  editionLabel?: string;
+  hideWordmarkOnMobile?: boolean;
+  className?: string;
+}
+
+export const AssetPlusBrandLockup: React.FC<AssetPlusBrandLockupProps> = ({
+  layout = 'stacked',
+  surface = 'dark',
+  size = 'md',
+  editionLabel,
+  hideWordmarkOnMobile = false,
+  className = '',
+}) => {
+  const iconSize = size === 'lg' ? 42 : size === 'sm' ? 28 : layout === 'horizontal' ? 34 : 30;
+  const isLight = surface === 'light';
+  const editionUpper = editionLabel ? editionLabel.trim().toUpperCase() : '';
+  const hasEdition = Boolean(editionUpper);
+
+  const assetColorClass = isLight ? 'text-slate-900' : 'text-white';
+  const plusGradientClass = isLight
+    ? 'bg-gradient-to-br from-amber-500 via-orange-500 to-orange-600 bg-clip-text text-transparent'
+    : 'bg-gradient-to-br from-amber-200 via-amber-400 to-orange-500 bg-clip-text text-transparent';
+  const wordmarkHideClass = hideWordmarkOnMobile ? 'hidden sm:flex' : 'flex';
+
+  if (layout === 'horizontal') {
+    const titleSizeClass =
+      size === 'lg'
+        ? 'text-[26px] sm:text-[29px] tracking-[-0.03em]'
+        : size === 'sm'
+        ? 'text-base tracking-[-0.02em]'
+        : 'text-[21px] tracking-[-0.025em]';
+    const divHeightClass = size === 'lg' ? 'h-6 w-[2px]' : 'h-5 w-[1.5px]';
+    const editionClass =
+      size === 'lg'
+        ? 'text-[11px] sm:text-xs tracking-[0.28em]'
+        : 'text-[10px] tracking-[0.24em]';
+
+    return (
+      <div className={`inline-flex items-center gap-3 select-none ${className}`}>
+        <AssetPlusLogoMark
+          size={iconSize}
+          className={size === 'lg' ? 'drop-shadow-[0_6px_14px_rgba(15,23,42,0.55)]' : ''}
+        />
+        <div className={`${wordmarkHideClass} items-center gap-3 leading-none`}>
+          <span className={`font-extrabold whitespace-nowrap ${titleSizeClass}`}>
+            <span className={assetColorClass}>Asset</span>
+            <span className={plusGradientClass}>Plus</span>
+          </span>
+          {hasEdition && (
+            <>
+              <span
+                aria-hidden="true"
+                className={`${divHeightClass} rounded-full shrink-0 ${
+                  isLight
+                    ? 'bg-gradient-to-b from-amber-500 to-orange-500'
+                    : 'bg-gradient-to-b from-amber-300 via-amber-500 to-orange-500/80'
+                }`}
+              />
+              <span
+                className={`font-bold uppercase whitespace-nowrap ${editionClass} ${
+                  isLight ? 'text-slate-600' : 'text-slate-200/95'
+                }`}
+              >
+                {editionUpper}
+              </span>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`inline-flex items-center gap-2.5 select-none ${className}`}>
+      <AssetPlusLogoMark
+        size={iconSize}
+        className={isLight ? '' : 'drop-shadow-[0_2px_6px_rgba(15,23,42,0.45)]'}
+      />
+      <div className={`${wordmarkHideClass} flex-col items-start justify-center leading-none`}>
+        <span
+          className={`font-extrabold tracking-[-0.025em] whitespace-nowrap leading-none ${
+            hasEdition ? 'text-[15.5px]' : 'text-[17.5px]'
+          }`}
+        >
+          <span className={assetColorClass}>Asset</span>
+          <span className={plusGradientClass}>Plus</span>
+        </span>
+        {hasEdition && (
+          <div className="mt-[3px] flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className={`w-2.5 h-[1.5px] rounded-full shrink-0 ${
+                isLight ? 'bg-amber-500' : 'bg-amber-400/90'
+              }`}
+            />
+            <span
+              className={`text-[9px] font-bold uppercase tracking-[0.24em] whitespace-nowrap leading-none ${
+                isLight ? 'text-slate-600' : 'text-slate-300/90'
+              }`}
+            >
+              {editionUpper}
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
+/* Contrast-Aware Tenant Logo Renderer                                         */
+/* -------------------------------------------------------------------------- */
+
+type LogoInkTone = 'unknown' | 'light-ink' | 'dark-ink' | 'mid';
+
+function sampleLogoInkTone(img: HTMLImageElement): LogoInkTone {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 48;
+    canvas.height = 48;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return 'unknown';
+    ctx.drawImage(img, 0, 0, 48, 48);
+    const { data } = ctx.getImageData(0, 0, 48, 48);
+    let lumSum = 0;
+    let samples = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] > 40) {
+        lumSum += 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+        samples++;
+      }
+    }
+    if (samples === 0) return 'unknown';
+    const avgLum = lumSum / samples;
+    if (avgLum >= 195) return 'light-ink';
+    if (avgLum < 105) return 'dark-ink';
+    return 'mid';
+  } catch {
+    return 'unknown';
+  }
+}
+
+export interface TenantBrandLogoProps {
+  src: string;
+  alt: string;
+  surface?: 'dark' | 'light';
+  imgClassName?: string;
+  className?: string;
+  onError?: () => void;
+}
+
+export const TenantBrandLogo: React.FC<TenantBrandLogoProps> = ({
+  src,
+  alt,
+  surface = 'dark',
+  imgClassName = 'h-6 w-auto object-contain shrink-0',
+  className = '',
+  onError,
+}) => {
+  const [tone, setTone] = useState<LogoInkTone>('unknown');
+
+  useEffect(() => {
+    setTone('unknown');
+  }, [src]);
+
+  const backdropClass =
+    surface === 'dark' && tone === 'dark-ink'
+      ? 'bg-white/95 rounded px-2 py-0.5 shadow-2xs'
+      : surface === 'light' && tone === 'light-ink'
+      ? 'bg-slate-900 rounded px-2 py-0.5 shadow-2xs'
+      : '';
+
+  return (
+    <div className={`inline-flex items-center justify-center shrink-0 ${backdropClass} ${className}`}>
+      <img
+        src={src}
+        alt={alt}
+        className={imgClassName}
+        onLoad={(e) => setTone(sampleLogoInkTone(e.currentTarget))}
+        onError={onError}
+      />
+    </div>
+  );
+};
 
 /* -------------------------------------------------------------------------- */
 /* Buttons                                                                     */
@@ -118,6 +339,7 @@ export interface EnterpriseSurfaceProps {
   title?: string;
   subtitle?: string;
   actions?: React.ReactNode;
+  subtitleActions?: React.ReactNode;
   subtle?: boolean;
   padded?: boolean;
   className?: string;
@@ -128,6 +350,7 @@ export const EnterpriseSurface: React.FC<EnterpriseSurfaceProps> = ({
   title,
   subtitle,
   actions,
+  subtitleActions,
   subtle = false,
   padded = true,
   className = '',
@@ -138,19 +361,34 @@ export const EnterpriseSurface: React.FC<EnterpriseSurfaceProps> = ({
       subtle ? 'ap-surface-subtle' : 'ap-surface'
     } rounded-lg border ${className}`}
   >
-    {(title || actions) && (
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b ap-divider">
-        <div className="min-w-0">
-          {title && (
-            <h2 className="text-sm font-semibold ap-text leading-snug truncate">
-              {title}
-            </h2>
-          )}
-          {subtitle && (
-            <p className="text-xs ap-text-muted mt-0.5 leading-snug">{subtitle}</p>
-          )}
+    {(title || actions || subtitleActions) && (
+      <div className="px-4 py-3 border-b ap-divider">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            {title && (
+              <h2 className="text-sm font-semibold ap-text leading-snug truncate">
+                {title}
+              </h2>
+            )}
+            {subtitle && !subtitleActions && (
+              <p className="text-xs ap-text-muted mt-0.5 leading-snug">{subtitle}</p>
+            )}
+          </div>
+          {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
         </div>
-        {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+        {(subtitle && subtitleActions) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 mt-1">
+            <p className="text-xs ap-text-muted leading-snug">{subtitle}</p>
+            <div className="flex items-center gap-1.5 flex-wrap shrink-0 ml-auto">
+              {subtitleActions}
+            </div>
+          </div>
+        )}
+        {(!subtitle && subtitleActions) && (
+          <div className="flex items-center justify-end gap-1.5 flex-wrap mt-1">
+            {subtitleActions}
+          </div>
+        )}
       </div>
     )}
     <div className={padded ? 'p-4' : ''}>{children}</div>
@@ -275,7 +513,7 @@ export const EnterpriseTabs: React.FC<EnterpriseTabsProps> = ({
   <div
     role="tablist"
     aria-label={ariaLabel}
-    className={`flex items-center gap-1 overflow-x-auto border-b ap-divider ${className}`}
+    className={`flex items-center gap-1 overflow-x-auto ap-scroll-x ap-no-scrollbar border-b ap-divider ${className}`}
   >
     {items.map((item) => {
       const Icon = item.icon;
@@ -290,21 +528,26 @@ export const EnterpriseTabs: React.FC<EnterpriseTabsProps> = ({
           style={
             isActive
               ? {
+                  backgroundColor: 'var(--ap-primary)',
                   borderBottomColor: 'var(--ap-primary)',
-                  color: 'var(--ap-primary)',
+                  color: 'var(--ap-primary-fg)',
                 }
               : undefined
           }
-          className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+          className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs rounded-t-md border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
             isActive
-              ? 'font-semibold'
-              : 'border-transparent ap-text-muted hover:text-[var(--ap-text)] font-medium'
+              ? 'font-semibold shadow-2xs'
+              : 'border-transparent ap-text-muted hover:text-[var(--ap-text)] hover:bg-[var(--ap-surface-hover)] font-medium'
           }`}
         >
           {Icon && <Icon className="w-3.5 h-3.5 shrink-0" />}
           <span>{item.label}</span>
           {item.count !== undefined && item.count !== null && (
-            <span className="text-[11px] font-mono tabular-nums opacity-75">
+            <span
+              className={`text-[11px] font-mono tabular-nums ${
+                isActive ? 'opacity-90' : 'opacity-75'
+              }`}
+            >
               ({item.count})
             </span>
           )}
@@ -402,7 +645,7 @@ export const EnterpriseTableContainer: React.FC<{
   children: React.ReactNode;
 }> = ({ className = '', children }) => (
   <div className={`ap-surface rounded-lg border overflow-hidden ${className}`}>
-    <div className="overflow-x-auto">{children}</div>
+    <div className="overflow-x-auto ap-scroll-x">{children}</div>
   </div>
 );
 
@@ -520,7 +763,7 @@ export const EnterpriseDialog: React.FC<EnterpriseDialogProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4"
       style={{ backgroundColor: 'var(--ap-overlay-backdrop)' }}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -532,9 +775,9 @@ export const EnterpriseDialog: React.FC<EnterpriseDialogProps> = ({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`ap-surface-elevated w-full ${DIALOG_WIDTH[size]} rounded-lg border shadow-xl overflow-hidden flex flex-col max-h-[88vh] outline-none`}
+        className={`ap-surface-elevated w-full ${DIALOG_WIDTH[size]} rounded-lg border shadow-xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[88vh] outline-none`}
       >
-        <div className="flex items-start justify-between gap-3 px-4 py-3 border-b ap-divider">
+        <div className="flex items-start justify-between gap-3 px-3.5 sm:px-4 py-3 border-b ap-divider">
           <div className="min-w-0">
             <h2 id={titleId} className="text-sm font-semibold ap-text">
               {title}
@@ -553,10 +796,10 @@ export const EnterpriseDialog: React.FC<EnterpriseDialogProps> = ({
           </button>
         </div>
 
-        <div className="p-4 overflow-y-auto flex-1">{children}</div>
+        <div className="p-3.5 sm:p-4 overflow-y-auto flex-1">{children}</div>
 
         {footer && (
-          <div className="flex items-center justify-end gap-2 px-4 py-3 border-t ap-divider ap-surface-subtle">
+          <div className="flex flex-wrap items-center justify-end gap-2 px-3.5 sm:px-4 py-3 border-t ap-divider ap-surface-subtle">
             {footer}
           </div>
         )}
@@ -816,9 +1059,9 @@ export const EnterpriseBreadcrumbBar: React.FC<EnterpriseBreadcrumbBarProps> = (
   return (
     <nav
       aria-label="Breadcrumb"
-      className="ap-surface border-b px-4 sm:px-6 lg:px-8 h-9 flex items-center justify-between gap-4 text-xs shrink-0"
+      className="ap-surface border-b px-3 sm:px-6 lg:px-8 h-9 flex items-center justify-between gap-2 sm:gap-4 text-xs shrink-0"
     >
-      <ol className="flex items-center gap-1.5 min-w-0 overflow-x-auto">
+      <ol className="flex items-center gap-1.5 min-w-0 overflow-x-auto ap-no-scrollbar whitespace-nowrap">
         {items.map((item, idx) => {
           const isLast = idx === items.length - 1;
           return (

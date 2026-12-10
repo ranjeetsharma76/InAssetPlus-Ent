@@ -1,0 +1,29 @@
+<svg width="256" height="256" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="apBg" x1="4" y1="2" x2="36" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="52%" stop-color="#1649C8"/>
+      <stop offset="100%" stop-color="#0B2A85"/>
+    </linearGradient>
+    <linearGradient id="apRim" x1="20" y1="1" x2="20" y2="39" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#1E3A8A" stop-opacity="0.3"/>
+    </linearGradient>
+    <linearGradient id="apWhite" x1="17" y1="10" x2="17" y2="31" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E2E8F0"/>
+    </linearGradient>
+    <linearGradient id="apGold" x1="25" y1="9" x2="35" y2="19" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="48%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+  </defs>
+  <rect x="1.25" y="1.25" width="37.5" height="37.5" rx="9.5" fill="url(#apBg)" stroke="url(#apRim)" stroke-width="1"/>
+  <!-- Signature sliced geometric A -->
+  <path fill-rule="evenodd" clip-rule="evenodd" d="M14.7 10.6H19.3L22.8 19.9L19.8 25.8H13.5L11.8 30.4H7.3L14.7 10.6ZM17 14.5L14.3 21.8H19.7L17 14.5Z" fill="url(#apWhite)"/>
+  <!-- Detached lower-right geometric wedge -->
+  <path d="M23.7 22.3L26.7 30.4H22.1L20.8 27L23.7 22.3Z" fill="url(#apWhite)"/>
+  <!-- Precision amber-gold Plus -->
+  <path d="M28.5 8.8H31.1V12.5H34.8V15.1H31.1V18.8H28.5V15.1H24.8V12.5H28.5V8.8Z" fill="url(#apGold)"/>
+</svg>

@@ -128,6 +128,9 @@ export function registerItamRoutes(app: Express) {
       const asset = await activeDb.queryOne<any>('SELECT * FROM assets WHERE id = ?', [assetId]);
       if (!asset) return res.status(404).json({ error: 'Asset not found' });
       assertTenantAccess(user, asset.company_id, 'IT asset');
+      if (String(asset.asset_domain || 'ITAM').toUpperCase() !== 'ITAM') {
+        return res.status(400).json({ error: 'Target asset belongs to EAM domain and cannot be managed as ITAM hardware.' });
+      }
 
       const {
         hostname,
@@ -354,12 +357,15 @@ export function registerItamRoutes(app: Express) {
       }
 
       if (hardware_asset_id) {
-        const hw = await activeDb.queryOne<{ id: number }>(
-          'SELECT id FROM assets WHERE id = ? AND company_id = ?',
+        const hw = await activeDb.queryOne<{ id: number; asset_domain?: string }>(
+          'SELECT id, asset_domain FROM assets WHERE id = ? AND company_id = ?',
           [Number(hardware_asset_id), lic.company_id]
         );
         if (!hw) {
           return res.status(404).json({ error: 'Hardware asset not found in this company' });
+        }
+        if (String(hw.asset_domain || 'ITAM').toUpperCase() !== 'ITAM') {
+          return res.status(400).json({ error: 'Software licenses can only be linked to ITAM hardware assets.' });
         }
       }
 
@@ -577,7 +583,7 @@ export function registerItamRoutes(app: Express) {
 
           for (const assetId of hwIds) {
             const a = await tx.queryOne<any>(
-              'SELECT id, status FROM assets WHERE id = ? AND company_id = ?',
+              "SELECT id, status FROM assets WHERE id = ? AND company_id = ? AND COALESCE(asset_domain, 'ITAM') = 'ITAM'",
               [assetId, wf.company_id]
             );
             if (a && a.status !== 'DISPOSED') {
@@ -726,7 +732,7 @@ export function registerItamRoutes(app: Express) {
           SELECT inc.*, a.asset_number, a.name as asset_name, a.hostname,
                  e.display_name as reporter_name, u.display_name as assignee_name
           FROM itam_incidents inc
-          JOIN assets a ON a.id = inc.asset_id
+          JOIN assets a ON a.id = inc.asset_id AND COALESCE(a.asset_domain, 'ITAM') = 'ITAM'
           LEFT JOIN employees e ON e.id = inc.reported_by_employee_id
           LEFT JOIN users u ON u.id = inc.assigned_to_user_id
           ${companyId ? 'WHERE inc.company_id = ?' : ''}
@@ -764,12 +770,15 @@ export function registerItamRoutes(app: Express) {
       if (!asset_id || !title) {
         return res.status(400).json({ error: 'asset_id and title are required' });
       }
-      const asset = await activeDb.queryOne<{ id: number }>(
-        'SELECT id FROM assets WHERE id = ? AND company_id = ?',
+      const asset = await activeDb.queryOne<{ id: number; asset_domain?: string }>(
+        'SELECT id, asset_domain FROM assets WHERE id = ? AND company_id = ?',
         [Number(asset_id), companyId]
       );
       if (!asset) {
         return res.status(404).json({ error: 'Asset not found in this company' });
+      }
+      if (String(asset.asset_domain || 'ITAM').toUpperCase() !== 'ITAM') {
+        return res.status(400).json({ error: 'IT Incidents can only be logged against ITAM assets (use EAM Work Orders for industrial assets).' });
       }
       if (reported_by_employee_id) {
         const emp = await activeDb.queryOne<{ id: number }>(
@@ -1003,6 +1012,203 @@ export function registerItamRoutes(app: Express) {
       res.json(out);
     } catch (err) {
       handleRouteError(res, err, 'Failed to execute batch license reclamation');
+    }
+  });
+
+  // 11. Year-on-Year (YoY) ITAM Procurement & Capital Spend Trend (Indian Financial Year Apr-Mar)
+  app.get('/api/itam/yoy-procurement', async (req: Request, res: Response) => {
+    try {
+      const activeDb = getActiveDb();
+      const user = (req as any).user as AuthenticatedUser;
+      const companyId = resolveTenantCompanyId(user, req.query.company_id, false);
+      const yearsBack = Math.min(10, Math.max(2, Number(req.query.years) || 6));
+
+      const toIndianFy = (dateStr?: string | null): { fy: string; startYear: number } | null => {
+        if (!dateStr) return null;
+        const m = /^(\d{4})-(\d{2})/.exec(String(dateStr).trim());
+        if (!m) return null;
+        const year = Number(m[1]);
+        const month = Number(m[2]);
+        if (!Number.isFinite(year) || month < 1 || month > 12) return null;
+        const startYear = month >= 4 ? year : year - 1;
+        return {
+          fy: `${startYear}-${String(startYear + 1).slice(-2)}`,
+          startYear,
+        };
+      };
+
+      const nowIso = new Date().toISOString().slice(0, 10);
+      const currentFyObj = toIndianFy(nowIso)!;
+
+      const assetRows = await activeDb.queryAll<any>(
+        `
+          SELECT
+            a.id, a.acquisition_date, a.status, a.ownership_type,
+            CAST(a.acquisition_cost AS DECIMAL(18, 4)) AS acquisition_cost,
+            COALESCE(cat.code, '') AS category_code,
+            COALESCE(cat.name, '') AS category_name
+          FROM assets a
+          LEFT JOIN asset_categories cat ON cat.id = a.category_id
+          WHERE COALESCE(a.asset_domain, 'ITAM') = 'ITAM'
+            AND a.acquisition_date IS NOT NULL
+            ${companyId !== null ? 'AND a.company_id = ?' : ''}
+        `,
+        companyId !== null ? [companyId] : []
+      );
+
+      const prRows = await activeDb.queryAll<any>(
+        `
+          SELECT
+            pr.fiscal_year, pr.needed_by_date, pr.po_date, pr.created_at,
+            pr.status, pr.quantity, pr.capitalized_quantity,
+            CAST(pr.total_cost AS DECIMAL(18, 4)) AS total_cost
+          FROM procurement_requests pr
+          WHERE COALESCE(pr.asset_domain, 'ITAM') = 'ITAM'
+            AND pr.status IN ('SUBMITTED', 'APPROVED', 'ORDERED', 'RECEIVED')
+            ${companyId !== null ? 'AND pr.company_id = ?' : ''}
+        `,
+        companyId !== null ? [companyId] : []
+      );
+
+      const bucketMap = new Map<string, any>();
+      const ensureBucket = (fy: string, startYear: number) => {
+        let b = bucketMap.get(fy);
+        if (!b) {
+          b = {
+            fiscal_year: fy,
+            label: `FY ${fy}`,
+            start_year: startYear,
+            realized_spend: 0,
+            owned_spend: 0,
+            leased_spend: 0,
+            unit_count: 0,
+            active_unit_count: 0,
+            disposed_unit_count: 0,
+            pipeline_spend: 0,
+            pipeline_units: 0,
+            total_committed_spend: 0,
+            yoy_spend_delta_pct: null,
+            yoy_units_delta_pct: null,
+            laptops_spend: 0,
+            desktops_spend: 0,
+            servers_spend: 0,
+            network_spend: 0,
+            mobile_spend: 0,
+            other_itam_spend: 0,
+          };
+          bucketMap.set(fy, b);
+        }
+        return b;
+      };
+
+      for (const a of assetRows) {
+        const fyInfo = toIndianFy(a.acquisition_date);
+        if (!fyInfo) continue;
+        const b = ensureBucket(fyInfo.fy, fyInfo.startYear);
+        const cost = Math.max(0, Number(a.acquisition_cost) || 0);
+        const ownership = String(a.ownership_type || 'OWNED').toUpperCase();
+        const catCode = String(a.category_code || '').toUpperCase();
+        const catName = String(a.category_name || '').toLowerCase();
+
+        b.realized_spend += cost;
+        if (ownership === 'LEASED' || ownership === 'RENTED') {
+          b.leased_spend += cost;
+        } else {
+          b.owned_spend += cost;
+        }
+        b.unit_count += 1;
+        if (String(a.status || '').toUpperCase() === 'DISPOSED') {
+          b.disposed_unit_count += 1;
+        } else {
+          b.active_unit_count += 1;
+        }
+
+        if (catCode === 'CAT-LAPTOP' || catName.includes('laptop')) {
+          b.laptops_spend += cost;
+        } else if (catCode === 'CAT-DESKTOP' || catName.includes('workstation') || catName.includes('desktop')) {
+          b.desktops_spend += cost;
+        } else if (catCode === 'CAT-SERVER' || catName.includes('server')) {
+          b.servers_spend += cost;
+        } else if (catCode === 'CAT-NET' || catName.includes('network') || catName.includes('security')) {
+          b.network_spend += cost;
+        } else if (catCode === 'CAT-MOBILE' || catName.includes('tablet') || catName.includes('mobile') || catName.includes('scanner')) {
+          b.mobile_spend += cost;
+        } else {
+          b.other_itam_spend += cost;
+        }
+      }
+
+      for (const pr of prRows) {
+        const qty = Math.max(1, Number(pr.quantity) || 1);
+        const capQty = Math.max(0, Number(pr.capitalized_quantity) || 0);
+        const remainingQty = Math.max(0, qty - capQty);
+        if (remainingQty <= 0) continue;
+
+        const rawFy = String(pr.fiscal_year || '').trim().replace(/^FY\s*/i, '');
+        let fyInfo: { fy: string; startYear: number } | null = null;
+        const fyMatch = /^(\d{4})-(\d{2})$/.exec(rawFy);
+        if (fyMatch) {
+          fyInfo = { fy: rawFy, startYear: Number(fyMatch[1]) };
+        } else {
+          fyInfo = toIndianFy(pr.po_date || pr.needed_by_date || pr.created_at) || currentFyObj;
+        }
+        const b = ensureBucket(fyInfo.fy, fyInfo.startYear);
+        const totalPrCost = Math.max(0, Number(pr.total_cost) || 0);
+        const remSpend = Math.round((totalPrCost * remainingQty) / qty);
+        b.pipeline_spend += remSpend;
+        b.pipeline_units += remainingQty;
+      }
+
+      // Ensure current FY bucket exists
+      ensureBucket(currentFyObj.fy, currentFyObj.startYear);
+
+      const allSorted = Array.from(bucketMap.values())
+        .sort((a, b) => a.start_year - b.start_year)
+        .slice(-yearsBack);
+
+      for (let i = 0; i < allSorted.length; i++) {
+        const cur = allSorted[i];
+        cur.realized_spend = Math.round(cur.realized_spend);
+        cur.owned_spend = Math.round(cur.owned_spend);
+        cur.leased_spend = Math.round(cur.leased_spend);
+        cur.pipeline_spend = Math.round(cur.pipeline_spend);
+        cur.total_committed_spend = cur.realized_spend + cur.pipeline_spend;
+        cur.laptops_spend = Math.round(cur.laptops_spend);
+        cur.desktops_spend = Math.round(cur.desktops_spend);
+        cur.servers_spend = Math.round(cur.servers_spend);
+        cur.network_spend = Math.round(cur.network_spend);
+        cur.mobile_spend = Math.round(cur.mobile_spend);
+        cur.other_itam_spend = Math.round(cur.other_itam_spend);
+
+        if (i > 0) {
+          const prev = allSorted[i - 1];
+          if (prev.realized_spend > 0) {
+            cur.yoy_spend_delta_pct = Number(
+              (((cur.realized_spend - prev.realized_spend) / prev.realized_spend) * 100).toFixed(1)
+            );
+          }
+          if (prev.unit_count > 0) {
+            cur.yoy_units_delta_pct = Number(
+              (((cur.unit_count - prev.unit_count) / prev.unit_count) * 100).toFixed(1)
+            );
+          }
+        }
+      }
+
+      const latestWithYoY = [...allSorted]
+        .reverse()
+        .find((y) => y.yoy_spend_delta_pct !== null && y.realized_spend > 0);
+
+      res.json({
+        current_fiscal_year: currentFyObj.fy,
+        total_realized_spend: allSorted.reduce((s, y) => s + y.realized_spend, 0),
+        total_units_acquired: allSorted.reduce((s, y) => s + y.unit_count, 0),
+        total_pipeline_spend: allSorted.reduce((s, y) => s + y.pipeline_spend, 0),
+        latest_yoy_spend_delta_pct: latestWithYoY?.yoy_spend_delta_pct ?? null,
+        fiscal_years: allSorted,
+      });
+    } catch (err) {
+      handleRouteError(res, err, 'Failed to compute YoY ITAM procurement trend');
     }
   });
 }

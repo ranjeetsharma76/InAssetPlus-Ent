@@ -27,11 +27,8 @@ const SecurityAuditView = lazy(() =>
 const BackupRestoreView = lazy(() =>
   import('../pages/BackupRestoreView.tsx').then((m) => ({ default: m.BackupRestoreView }))
 );
-const DatabaseMigrationView = lazy(() =>
-  import('../pages/DatabaseMigrationView.tsx').then((m) => ({ default: m.DatabaseMigrationView }))
-);
-const SecretManagementView = lazy(() =>
-  import('../pages/SecretManagementView.tsx').then((m) => ({ default: m.SecretManagementView }))
+const PlatformSetupView = lazy(() =>
+  import('../pages/PlatformSetupView.tsx').then((m) => ({ default: m.PlatformSetupView }))
 );
 const EnterpriseAppearanceBrandingPanel = lazy(() =>
   import('../components/admin/EnterpriseAppearanceBrandingPanel.tsx').then((m) => ({
@@ -67,10 +64,12 @@ interface AdminWorkspaceProps {
 const ADMINISTRATION_GROUP_TABS = new Set([
   'admin-users',
   'admin-appearance',
-  'admin-secrets',
   'admin-backup',
-  'admin-db-migration',
   'admin-automation',
+  'admin-setup',
+  'admin-sso',
+  'admin-secrets',
+  'admin-db-migration',
 ]);
 
 export const AdminWorkspace: React.FC<AdminWorkspaceProps> = ({
@@ -123,6 +122,7 @@ export const AdminWorkspace: React.FC<AdminWorkspaceProps> = ({
           sites={sites}
           employees={employees}
           onRefreshMasterData={onRefreshMasterData}
+          onOpenSsoSetup={onNavigateTab ? () => onNavigateTab('admin-sso') : undefined}
         />
       )}
 
@@ -152,12 +152,17 @@ export const AdminWorkspace: React.FC<AdminWorkspaceProps> = ({
         <BackupRestoreView currentUser={currentUser} />
       )}
 
-      {currentTab === 'admin-db-migration' && (
-        <DatabaseMigrationView currentUser={currentUser} />
-      )}
-
-      {currentTab === 'admin-secrets' && (
-        <SecretManagementView currentUser={currentUser} />
+      {(currentTab === 'admin-setup' ||
+        currentTab === 'admin-sso' ||
+        currentTab === 'admin-db-migration' ||
+        currentTab === 'admin-secrets') && (
+        <PlatformSetupView
+          currentUser={currentUser}
+          currentTab={currentTab}
+          edition={edition}
+          onRefreshMasterData={onRefreshMasterData}
+          onNavigateTab={onNavigateTab}
+        />
       )}
 
       {currentTab === 'admin-appearance' && (

@@ -33,6 +33,7 @@ import {
   resolveFoundUnrecordedAsset,
 } from './services/procurementContractVerificationService.ts';
 import { appendAuditLog } from './services/auditLedgerService.ts';
+import { isCategoryAllowedInDomain } from '../shared/assetDomainPolicy.ts';
 
 export function setupVerificationRoutes(app: Express) {
   // Helper for current authenticated user
@@ -93,7 +94,7 @@ export function setupVerificationRoutes(app: Express) {
       const currentUser = getUser(req)!;
       assertPermissionInScope(currentUser, 'assets.import');
 
-      const { rows, csv_content, file_base64, filename, company_id, auto_create_locations } = req.body || {};
+      const { rows, csv_content, file_base64, filename, company_id, auto_create_locations, asset_domain } = req.body || {};
       const targetCompanyId = resolveTenantCompanyId(currentUser, company_id, true)!;
 
       const parsed = await parseSpreadsheetInput({
@@ -103,8 +104,10 @@ export function setupVerificationRoutes(app: Express) {
         filename,
       });
 
+      const importDomRaw = typeof asset_domain === 'string' ? asset_domain.trim().toUpperCase() : '';
       const evaluation = await evaluateAssetImportRows(targetCompanyId, parsed.rows, undefined, {
         autoCreateLocations: Boolean(auto_create_locations),
+        assetDomain: importDomRaw === 'ITAM' || importDomRaw === 'EAM' ? importDomRaw : undefined,
       });
       res.json({
         fileFormat: parsed.fileFormat,
@@ -124,9 +127,11 @@ export function setupVerificationRoutes(app: Express) {
       const activeDb = getActiveDb();
       const currentUser = getUser(req)!;
       const companyId = resolveTenantCompanyId(currentUser, req.query.company_id, true)!;
+      const domainRaw = typeof req.query.asset_domain === 'string' ? req.query.asset_domain.trim().toUpperCase() : '';
+      const normalizedDomain = domainRaw === 'ITAM' || domainRaw === 'EAM' ? domainRaw : null;
 
       const policies = await activeDb.queryAll<any>(`
-        SELECT p.*, c.name as company_name, s.name as site_name, cat.name as category_name
+        SELECT p.*, c.name as company_name, s.name as site_name, cat.code as category_code, cat.name as category_name
         FROM verification_policies p
         JOIN companies c ON c.id = p.company_id
         LEFT JOIN sites s ON s.id = p.site_id
@@ -135,7 +140,21 @@ export function setupVerificationRoutes(app: Express) {
         ORDER BY p.id ASC
       `, [companyId]);
 
-      res.json(policies);
+      const filteredPolicies = normalizedDomain
+        ? policies.filter((p) => {
+            if (p.category_id && !isCategoryAllowedInDomain({ code: p.category_code, name: p.category_name }, normalizedDomain)) {
+              return false;
+            }
+            const nameLower = String(p.policy_name || '').toLowerCase();
+            const isExplicitEam = /(plant\s*&\s*machinery|tooling|dies|forklift|cnc|hvac|safety\s*equipment|eam)/i.test(nameLower);
+            const isExplicitItam = /(\bit\b|\bit\s+hardware|laptop|server\s+room|workstation|endpoint|itam)/i.test(nameLower);
+            if (normalizedDomain === 'ITAM' && isExplicitEam && !isExplicitItam) return false;
+            if (normalizedDomain === 'EAM' && isExplicitItam && !isExplicitEam) return false;
+            return true;
+          })
+        : policies;
+
+      res.json(filteredPolicies);
     } catch (err: any) {
       return handleRouteError(res, err);
     }
@@ -241,13 +260,10 @@ export function setupVerificationRoutes(app: Express) {
         params.push(status);
       }
       if (normalizedDomain) {
-        query += ` AND (
-          EXISTS (
-            SELECT 1 FROM verification_campaign_assets vca
-            JOIN assets va ON va.id = vca.asset_id
-            WHERE vca.campaign_id = c.id AND COALESCE(va.asset_domain, 'ITAM') = ?
-          )
-          OR COALESCE(c.total_assets, 0) = 0
+        query += ` AND EXISTS (
+          SELECT 1 FROM verification_campaign_assets vca
+          JOIN assets va ON va.id = vca.asset_id
+          WHERE vca.campaign_id = c.id AND COALESCE(va.asset_domain, 'ITAM') = ?
         )`;
         params.push(normalizedDomain);
       }
@@ -256,18 +272,23 @@ export function setupVerificationRoutes(app: Express) {
       const campaigns = await activeDb.queryAll<any>(query, params);
 
       const campaignSiteMap = new Map<number, Array<{ id: number; code: string; name: string }>>();
+      const campaignDomainStatsMap = new Map<number, { total: number; verified: number; discrepancies: number }>();
       if (campaigns.length > 0) {
         const campaignIds = campaigns.map((c) => Number(c.id)).filter((id) => Number.isInteger(id) && id > 0);
         if (campaignIds.length > 0) {
           const placeholders = campaignIds.map(() => '?').join(', ');
+          const siteParams: any[] = [...campaignIds];
+          const domainClause = normalizedDomain ? " AND COALESCE(a.asset_domain, 'ITAM') = ?" : '';
+          if (normalizedDomain) siteParams.push(normalizedDomain);
+
           const scopedSiteRows = await activeDb.queryAll<any>(
             `SELECT DISTINCT vca.campaign_id, s.id as site_id, s.code as site_code, s.name as site_name
              FROM verification_campaign_assets vca
              JOIN assets a ON a.id = vca.asset_id
              JOIN sites s ON s.id = a.site_id
-             WHERE vca.campaign_id IN (${placeholders})
+             WHERE vca.campaign_id IN (${placeholders})${domainClause}
              ORDER BY s.name ASC`,
-            campaignIds
+            siteParams
           );
           for (const row of scopedSiteRows) {
             const cid = Number(row.campaign_id);
@@ -275,13 +296,37 @@ export function setupVerificationRoutes(app: Express) {
             list.push({ id: Number(row.site_id), code: row.site_code, name: row.site_name });
             campaignSiteMap.set(cid, list);
           }
+
+          if (normalizedDomain) {
+            const statsRows = await activeDb.queryAll<any>(
+              `SELECT vca.campaign_id,
+                      COUNT(*) as total_cnt,
+                      SUM(CASE WHEN vca.status = 'VERIFIED' THEN 1 ELSE 0 END) as verified_cnt,
+                      SUM(CASE WHEN vca.status = 'DISCREPANCY' THEN 1 ELSE 0 END) as disc_cnt
+               FROM verification_campaign_assets vca
+               JOIN assets a ON a.id = vca.asset_id
+               WHERE vca.campaign_id IN (${placeholders})
+                 AND COALESCE(a.asset_domain, 'ITAM') = ?
+               GROUP BY vca.campaign_id`,
+              [...campaignIds, normalizedDomain]
+            );
+            for (const sr of statsRows) {
+              campaignDomainStatsMap.set(Number(sr.campaign_id), {
+                total: Number(sr.total_cnt) || 0,
+                verified: Number(sr.verified_cnt) || 0,
+                discrepancies: Number(sr.disc_cnt) || 0,
+              });
+            }
+          }
         }
       }
 
-      // Enhance with live percentage and truthful multi-site summary
+      // Enhance with live percentage and truthful domain-scoped & multi-site summary
       const enriched = campaigns.map((camp) => {
-        const total = camp.total_assets || 0;
-        const verified = camp.verified_count || 0;
+        const domainStats = campaignDomainStatsMap.get(Number(camp.id));
+        const total = domainStats ? domainStats.total : (camp.total_assets || 0);
+        const verified = domainStats ? domainStats.verified : (camp.verified_count || 0);
+        const discrepanciesCount = domainStats ? domainStats.discrepancies : (camp.discrepancies_count || 0);
         const progressPct = total > 0 ? Math.round((verified / total) * 100) : 0;
         const scopedSites = campaignSiteMap.get(Number(camp.id)) || [];
         const scopeSummary = camp.site_name
@@ -293,6 +338,9 @@ export function setupVerificationRoutes(app: Express) {
           : 'All Company Sites';
         return {
           ...camp,
+          total_assets: total,
+          verified_count: verified,
+          discrepancies_count: discrepanciesCount,
           progress_percentage: progressPct,
           scoped_sites: scopedSites,
           scoped_site_count: scopedSites.length,
@@ -488,6 +536,8 @@ export function setupVerificationRoutes(app: Express) {
       const activeDb = getActiveDb();
       const currentUser = getUser(req)!;
       const campaignId = Number(req.params.id);
+      const domainRaw = typeof req.query.asset_domain === 'string' ? req.query.asset_domain.trim().toUpperCase() : '';
+      const normalizedDomain = domainRaw === 'ITAM' || domainRaw === 'EAM' ? domainRaw : null;
       const campaign = await activeDb.queryOne<any>('SELECT id, company_id FROM verification_campaigns WHERE id = ?', [campaignId]);
       if (!campaign) {
         return res.status(404).json({ error: 'Verification campaign not found' });
@@ -497,6 +547,7 @@ export function setupVerificationRoutes(app: Express) {
       const assets = await activeDb.queryAll<any>(`
         SELECT vca.*,
                a.asset_number, a.asset_tag, a.name as asset_name, a.serial_number, a.model, a.manufacturer,
+               COALESCE(a.asset_domain, 'ITAM') as asset_domain,
                a.status as asset_operational_status, a.condition_code, a.acquisition_cost,
                s.name as expected_site_name,
                d.name as department_name,
@@ -509,8 +560,9 @@ export function setupVerificationRoutes(app: Express) {
         LEFT JOIN employees e ON e.id = a.assigned_employee_id
         LEFT JOIN users u ON u.id = vca.verified_by_user_id
         WHERE vca.campaign_id = ?
+          ${normalizedDomain ? "AND COALESCE(a.asset_domain, 'ITAM') = ?" : ''}
         ORDER BY vca.status DESC, a.asset_number ASC
-      `, [campaignId]);
+      `, normalizedDomain ? [campaignId, normalizedDomain] : [campaignId]);
 
       res.json(assets);
     } catch (err: any) {
@@ -617,6 +669,22 @@ export function setupVerificationRoutes(app: Express) {
         assertTenantAccess(currentUser, campaign.company_id, 'verification campaign');
         if (Number(campaign.company_id) !== Number(asset.company_id)) {
           return res.status(400).json({ error: 'Campaign and asset belong to different legal entities' });
+        }
+        const campaignDomains = await activeDb.queryAll<{ asset_domain: string }>(
+          `SELECT DISTINCT COALESCE(a.asset_domain, 'ITAM') AS asset_domain
+           FROM verification_campaign_assets vca
+           JOIN assets a ON a.id = vca.asset_id
+           WHERE vca.campaign_id = ?`,
+          [Number(campaign_id)]
+        );
+        if (campaignDomains.length === 1) {
+          const campaignDomain = String(campaignDomains[0].asset_domain || 'ITAM').toUpperCase();
+          const assetDomain = String(asset.asset_domain || 'ITAM').toUpperCase();
+          if (campaignDomain !== assetDomain) {
+            return res.status(400).json({
+              error: `Cross-domain verification blocked: Campaign targets ${campaignDomain} assets, cannot verify ${assetDomain} asset ${asset.asset_number}.`,
+            });
+          }
         }
       }
 
@@ -1955,7 +2023,9 @@ export function setupVerificationRoutes(app: Express) {
       const currentUser = getUser(req)!;
       const companyId = resolveTenantCompanyId(currentUser, req.query.company_id, true)!;
       const campaignId = req.query.campaign_id ? Number(req.query.campaign_id) : undefined;
-      const rows = await listFoundUnrecordedAssets(activeDb, companyId, campaignId);
+      const domainRaw = typeof req.query.asset_domain === 'string' ? req.query.asset_domain.toUpperCase() : '';
+      const assetDomain = domainRaw === 'ITAM' || domainRaw === 'EAM' ? domainRaw : undefined;
+      const rows = await listFoundUnrecordedAssets(activeDb, companyId, campaignId, assetDomain);
       res.json(rows);
     } catch (err: any) {
       return handleRouteError(res, err, 'Failed to load unrecorded found assets');
@@ -2068,8 +2138,12 @@ export function setupVerificationRoutes(app: Express) {
         allowSiteScopedWithinCompany: true,
       });
       const companyId = resolveTenantCompanyId(currentUser, req.query.company_id, false);
-      const compFilter = companyId !== null ? ' AND a.company_id = ?' : '';
-      const params: any[] = companyId !== null ? [companyId] : [];
+      const domainRaw = typeof req.query.asset_domain === 'string' ? req.query.asset_domain.toUpperCase() : '';
+      const assetDomain = domainRaw === 'ITAM' || domainRaw === 'EAM' ? domainRaw : null;
+      const compFilter = (companyId !== null ? ' AND a.company_id = ?' : '') + (assetDomain ? " AND COALESCE(a.asset_domain, 'ITAM') = ?" : '');
+      const params: any[] = [];
+      if (companyId !== null) params.push(companyId);
+      if (assetDomain) params.push(assetDomain);
 
       const activeAssets = await activeDb.queryAll<any>(
         `SELECT a.id, a.acquisition_cost, cat.name as category_name

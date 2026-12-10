@@ -17,6 +17,7 @@ interface VerificationGovernancePanelProps {
   campaigns: VerificationCampaign[];
   selectedCampaign: VerificationCampaign | null;
   assets: Asset[];
+  domain?: 'ITAM' | 'EAM' | 'ALL';
   canMutate: boolean;
   onCampaignChanged: () => void;
 }
@@ -26,6 +27,7 @@ export const VerificationGovernancePanel: React.FC<VerificationGovernancePanelPr
   campaigns,
   selectedCampaign,
   assets,
+  domain = 'ALL',
   canMutate,
   onCampaignChanged,
 }) => {
@@ -74,6 +76,7 @@ export const VerificationGovernancePanel: React.FC<VerificationGovernancePanelPr
       const params = new URLSearchParams();
       if (selectedCompanyId) params.set('company_id', String(selectedCompanyId));
       if (activeCampaignId) params.set('campaign_id', String(activeCampaignId));
+      if (domain === 'ITAM' || domain === 'EAM') params.set('asset_domain', domain);
       const rows = await fetchJson<any[]>(`/api/verification/found-assets?${params.toString()}`);
       setFoundAssets(rows || []);
     } catch (err: any) {
@@ -81,7 +84,7 @@ export const VerificationGovernancePanel: React.FC<VerificationGovernancePanelPr
     } finally {
       setLoading(false);
     }
-  }, [selectedCompanyId, activeCampaignId]);
+  }, [selectedCompanyId, activeCampaignId, domain]);
 
   useEffect(() => {
     loadFoundAssets();

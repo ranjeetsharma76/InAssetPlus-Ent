@@ -7,6 +7,7 @@ import { ITransactionContext } from './database/types.ts';
 import { buildUpsertSql, utcTodayIso } from './database/dialectSql.ts';
 import {
   AuthenticatedUser,
+  HttpError,
   resolveTenantCompanyId,
   assertTenantAccess,
   handleRouteError,
@@ -1100,12 +1101,17 @@ export function registerPlatformRoutes(app: Express) {
 
       const now = new Date().toISOString();
       await activeDb.withTransaction(async (tx) => {
+        const contractDomainScope = String(contract.domain_scope || 'ALL').toUpperCase();
         for (const assetId of attachIds) {
           const a = await tx.queryOne<any>(
-            'SELECT id, company_id, ownership_type FROM assets WHERE id = ?',
+            'SELECT id, company_id, ownership_type, asset_domain FROM assets WHERE id = ?',
             [assetId]
           );
           if (!a || Number(a.company_id) !== Number(contract.company_id)) continue;
+          const assetDomain = String(a.asset_domain || 'ITAM').toUpperCase();
+          if ((contractDomainScope === 'ITAM' || contractDomainScope === 'EAM') && assetDomain !== contractDomainScope) {
+            throw new HttpError(400, `Cannot attach ${assetDomain} asset #${a.id} to a ${contractDomainScope}-scoped contract.`);
+          }
 
           if (contract.contract_type === 'AMC') {
             await tx.execute(
@@ -1727,7 +1733,9 @@ export function registerPlatformRoutes(app: Express) {
       const user = (req as any).user as AuthenticatedUser;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const prId = req.query.procurement_request_id ? Number(req.query.procurement_request_id) : undefined;
-      const rows = await listProcurementReceipts(activeDb, companyId, prId);
+      const domainRaw = typeof req.query.asset_domain === 'string' ? req.query.asset_domain.toUpperCase() : '';
+      const assetDomain = domainRaw === 'ITAM' || domainRaw === 'EAM' ? domainRaw : undefined;
+      const rows = await listProcurementReceipts(activeDb, companyId, prId, assetDomain);
       res.json(rows);
     } catch (err) {
       handleRouteError(res, err, 'Failed to load procurement receipts');
@@ -1840,7 +1848,9 @@ export function registerPlatformRoutes(app: Express) {
       const activeDb = getActiveDb();
       const user = (req as any).user as AuthenticatedUser;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
-      const claims = await listWarrantyClaims(activeDb, companyId);
+      const domainRaw = typeof req.query.asset_domain === 'string' ? req.query.asset_domain.toUpperCase() : '';
+      const assetDomain = domainRaw === 'ITAM' || domainRaw === 'EAM' ? domainRaw : undefined;
+      const claims = await listWarrantyClaims(activeDb, companyId, assetDomain);
       res.json(claims);
     } catch (err) {
       handleRouteError(res, err, 'Failed to load warranty claims');

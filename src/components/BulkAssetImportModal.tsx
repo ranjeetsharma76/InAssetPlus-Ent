@@ -23,6 +23,7 @@ interface BulkAssetImportModalProps {
   sites: Site[];
   employees: Employee[];
   vendors: Vendor[];
+  domain?: 'ITAM' | 'EAM' | 'ALL';
 }
 
 type PreviewTab = 'all' | 'valid' | 'duplicate' | 'error';
@@ -33,6 +34,7 @@ export const BulkAssetImportModal: React.FC<BulkAssetImportModalProps> = ({
   onSuccess,
   companies,
   selectedCompanyId,
+  domain = 'ALL',
 }) => {
   const [targetCompanyId, setTargetCompanyId] = useState<number>(selectedCompanyId || companies[0]?.id || 1);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -68,6 +70,7 @@ export const BulkAssetImportModal: React.FC<BulkAssetImportModalProps> = ({
         body: JSON.stringify({
           company_id: targetCompanyId,
           auto_create_locations: autoCreateOverride !== undefined ? autoCreateOverride : autoCreateLocations,
+          ...(domain !== 'ALL' ? { asset_domain: domain } : {}),
           ...payload,
         }),
       });
@@ -150,6 +153,7 @@ export const BulkAssetImportModal: React.FC<BulkAssetImportModalProps> = ({
           file_base64: fileBase64 || undefined,
           filename: selectedFile?.name || 'bulk_import',
           auto_create_locations: autoCreateLocations,
+          ...(domain !== 'ALL' ? { asset_domain: domain } : {}),
         }),
       });
       setResult(res);
@@ -202,8 +206,8 @@ export const BulkAssetImportModal: React.FC<BulkAssetImportModalProps> = ({
   const hasFilePayload = Boolean(csvContent.trim() || fileBase64);
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-4xl w-full p-6 shadow-2xl space-y-4 max-h-[92vh] flex flex-col text-xs border border-slate-200 dark:border-slate-800">
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-2.5 sm:p-4">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-4xl w-full p-4 sm:p-6 shadow-2xl space-y-4 max-h-[94dvh] sm:max-h-[92vh] flex flex-col text-xs border border-slate-200 dark:border-slate-800">
         {/* Modal Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
           <div className="flex items-center gap-3">
@@ -216,6 +220,17 @@ export const BulkAssetImportModal: React.FC<BulkAssetImportModalProps> = ({
                 <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 text-emerald-700 dark:text-emerald-300 font-semibold text-[10px] flex items-center gap-1">
                   <ShieldCheck className="w-3 h-3" /> 49-Column Finance Master & CSV Guard
                 </span>
+                {domain !== 'ALL' && (
+                  <span
+                    className={`px-2 py-0.5 rounded font-bold text-[10px] border ${
+                      domain === 'EAM'
+                        ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800/70 text-amber-700 dark:text-amber-300'
+                        : 'bg-blue-50 dark:bg-blue-950/50 border-blue-200 dark:border-blue-800/70 text-blue-700 dark:text-blue-300'
+                    }`}
+                  >
+                    {domain} Domain Enforced
+                  </span>
+                )}
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Supports .xlsx / .xls Finance Fixed Asset Master workbooks and legacy .csv templates with duplicate prevention.

@@ -1,11 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { User, Company, Site, InAssetAppId, InAssetWorkspace } from '../../types/inasset.ts';
 import { EditionProfile } from '../../../shared/editionProfile.ts';
 import { ThemeMode } from '../../lib/theme.ts';
 import { isGlobalAdminUser } from '../../lib/rbacClient.ts';
 import { InAssetUserMenu } from './InAssetUserMenu.tsx';
 import { useTheme } from '../theme/ThemeProvider.tsx';
-import { AssetPlusLogoMark } from '../ui/EnterprisePrimitives.tsx';
+import { AssetPlusBrandLockup, TenantBrandLogo } from '../ui/EnterprisePrimitives.tsx';
 import {
   Menu,
   Building2,
@@ -15,7 +15,6 @@ import {
   Search,
   Sun,
   Moon,
-  Monitor,
 } from 'lucide-react';
 
 interface InAssetAppHeaderProps {
@@ -73,61 +72,21 @@ export const InAssetAppHeader: React.FC<InAssetAppHeaderProps> = ({
   const { organizationDefaults, companyBranding, mode, resolvedMode, setMode, allowUserThemeOverride } = useTheme();
   const currentCompany = companies.find((c) => c.id === selectedCompanyId);
 
-  const tenantLogoUrl =
-    companyBranding?.logoUrl ||
-    currentCompany?.logo_url ||
-    organizationDefaults.logoUrl ||
-    null;
+  const tenantLogoUrl = currentCompany
+    ? currentCompany.logo_url || organizationDefaults.logoUrl || null
+    : companyBranding?.logoUrl || organizationDefaults.logoUrl || null;
 
   const tenantDisplayName =
     currentCompany?.name || organizationDefaults.organizationName || null;
 
   const [logoFailed, setLogoFailed] = useState(false);
-  const [themePillOpen, setThemePillOpen] = useState(false);
-  const themePillRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setLogoFailed(false);
   }, [tenantLogoUrl]);
 
-  useEffect(() => {
-    if (!themePillOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (themePillRef.current && !themePillRef.current.contains(e.target as Node)) {
-        setThemePillOpen(false);
-      }
-    };
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setThemePillOpen(false);
-    };
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleEsc);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleEsc);
-    };
-  }, [themePillOpen]);
-
-  const themeOrder: Record<'light' | 'dark' | 'system', readonly ('light' | 'dark' | 'system')[]> = {
-    system: ['dark', 'light'],
-    light: ['dark', 'system'],
-    dark: ['light', 'system'],
-  };
-  const themeMeta: Record<'light' | 'dark' | 'system', { label: string; icon: typeof Sun }> = {
-    light: { label: 'Light', icon: Sun },
-    dark: { label: 'Dark', icon: Moon },
-    system: { label: 'System', icon: Monitor },
-  };
-  const currentThemeMeta = themeMeta[mode] || themeMeta.system;
-  const ActiveThemeIcon = currentThemeMeta.icon;
-  const otherThemeModes = themeOrder[mode] || themeOrder.system;
-
-  const editionShortLabel =
-    edition?.id === 'STANDARD'
-      ? 'Standard'
-      : edition?.id === 'MIDMARKET'
-      ? 'Growth'
-      : 'Enterprise';
+  const nextToggleMode: 'light' | 'dark' = resolvedMode === 'dark' ? 'light' : 'dark';
+  const ToggleThemeIcon = nextToggleMode === 'dark' ? Moon : Sun;
 
   const scopedSites = useMemo(() => {
     if (!selectedCompanyId) return sites;
@@ -166,21 +125,16 @@ export const InAssetAppHeader: React.FC<InAssetAppHeaderProps> = ({
                 onSelectWorkspace(allowedApps.length > 1 ? 'hub' : (allowedApps[0] || 'operations'));
               }
             }}
-            className="flex items-center gap-2 cursor-pointer shrink-0"
+            className="flex items-center cursor-pointer shrink-0 group"
             title={`${edition?.name || 'AssetPlus Enterprise Edition'} — Home`}
           >
-            <AssetPlusLogoMark size={26} />
-            <div className="flex items-baseline gap-1.5">
-              <span className="font-bold text-sm tracking-tight leading-none whitespace-nowrap">
-                AssetPlus
-              </span>
-              <span
-                className="hidden sm:inline text-[10px] font-semibold uppercase tracking-wider whitespace-nowrap"
-                style={{ color: 'var(--ap-header-muted)' }}
-              >
-                {editionShortLabel}
-              </span>
-            </div>
+            <AssetPlusBrandLockup
+              layout="stacked"
+              surface="dark"
+              size="md"
+              hideWordmarkOnMobile
+              className="transition-opacity group-hover:opacity-95"
+            />
           </button>
 
           {(tenantLogoUrl || tenantDisplayName) && (
@@ -190,12 +144,13 @@ export const InAssetAppHeader: React.FC<InAssetAppHeaderProps> = ({
                 style={{ backgroundColor: 'var(--ap-header-border)' }}
                 aria-hidden="true"
               />
-              <div className="hidden md:flex items-center gap-2 min-w-0 max-w-[200px]">
+              <div className="hidden md:flex items-center gap-2.5 min-w-0 max-w-[260px]">
                 {tenantLogoUrl && !logoFailed && (
-                  <img
+                  <TenantBrandLogo
                     src={tenantLogoUrl}
                     alt={tenantDisplayName || 'Organization logo'}
-                    className="h-5 max-w-[90px] w-auto object-contain shrink-0"
+                    surface="dark"
+                    imgClassName="h-6 max-w-[132px] w-auto object-contain shrink-0"
                     onError={() => setLogoFailed(true)}
                   />
                 )}
@@ -214,9 +169,9 @@ export const InAssetAppHeader: React.FC<InAssetAppHeaderProps> = ({
         </div>
 
         {/* Center: Authorized Company & Site Scope + As-Of Valuation Date */}
-        <div className="flex-1 flex items-center justify-end lg:justify-center gap-1.5 sm:gap-2 min-w-0 px-1">
+        <div className="flex-1 flex items-center justify-end lg:justify-center gap-1.5 sm:gap-2 min-w-0 px-0.5 sm:px-1">
           {/* Company Selector */}
-          <div className="ap-header-control flex items-center gap-1.5 px-2 h-8 rounded-md border text-xs transition min-w-[116px] max-w-[155px] sm:max-w-[175px] shrink-0">
+          <div className="ap-header-control flex items-center gap-1.5 px-1.5 sm:px-2 h-8 rounded-md border text-xs transition min-w-[78px] max-w-[126px] sm:min-w-[116px] sm:max-w-[175px] shrink">
             <Building2
               className="w-3.5 h-3.5 shrink-0 hidden sm:block"
               style={{ color: 'var(--ap-header-muted)' }}
@@ -225,7 +180,7 @@ export const InAssetAppHeader: React.FC<InAssetAppHeaderProps> = ({
               aria-label="Select operating company"
               value={selectedCompanyId || ''}
               onChange={(e) => onSelectCompany(e.target.value ? Number(e.target.value) : 0)}
-              className="bg-transparent font-medium focus:outline-none cursor-pointer text-xs w-full truncate"
+              className="bg-transparent font-medium focus:outline-none cursor-pointer text-[11px] sm:text-xs w-full truncate"
               title="Select authorized operating company"
             >
               {isGlobalAdminUser(currentUser) && companies.length > 1 && (
@@ -352,55 +307,22 @@ export const InAssetAppHeader: React.FC<InAssetAppHeaderProps> = ({
           )}
 
           {allowUserThemeOverride && (
-            <div className="relative hidden sm:inline-flex items-center shrink-0" ref={themePillRef}>
-              <button
-                type="button"
-                onClick={() => setThemePillOpen((prev) => !prev)}
-                aria-label={`Appearance: ${currentThemeMeta.label} (${resolvedMode}). Click for other modes.`}
-                aria-expanded={themePillOpen}
-                title={`Theme: ${currentThemeMeta.label}${mode === 'system' ? ` (${resolvedMode})` : ''} — Click to switch (${otherThemeModes.map((m) => themeMeta[m].label).join(' / ')})`}
-                className="ap-header-control relative inline-flex items-center justify-center w-8 h-8 rounded-md border transition-all duration-150 cursor-pointer hover:opacity-90 active:scale-95"
-                style={{ color: 'var(--ap-header-text)' }}
-              >
-                <ActiveThemeIcon className="w-4 h-4" />
-                {mode === 'system' && (
-                  <span
-                    aria-hidden="true"
-                    className={`absolute bottom-1 right-1 w-1.5 h-1.5 rounded-full ring-1 ring-white/80 dark:ring-slate-900 ${
-                      resolvedMode === 'dark' ? 'bg-slate-900 dark:bg-indigo-400' : 'bg-amber-400'
-                    }`}
-                  />
-                )}
-              </button>
-
-              {themePillOpen && (
-                <div
-                  role="group"
-                  aria-label="Other theme modes"
-                  className="absolute right-0 top-full mt-1.5 inline-flex items-center gap-1 p-1 rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-lg z-50"
-                >
-                  {otherThemeModes.map((targetMode) => {
-                    const meta = themeMeta[targetMode];
-                    const TargetIcon = meta.icon;
-                    return (
-                      <button
-                        key={targetMode}
-                        type="button"
-                        onClick={() => {
-                          setThemePillOpen(false);
-                          void setMode(targetMode);
-                        }}
-                        aria-label={meta.label}
-                        title={meta.label}
-                        className="w-7 h-7 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors cursor-pointer"
-                      >
-                        <TargetIcon className="w-3.5 h-3.5" />
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => void setMode(nextToggleMode)}
+              aria-label={nextToggleMode === 'dark' ? 'Switch to Dark mode' : 'Switch to Light mode'}
+              title={
+                mode === 'system'
+                  ? `System (${resolvedMode}) — Click to switch to ${nextToggleMode === 'dark' ? 'Dark' : 'Light'} mode`
+                  : nextToggleMode === 'dark'
+                  ? 'Switch to Dark mode'
+                  : 'Switch to Light mode'
+              }
+              className="ap-header-control relative inline-flex items-center justify-center w-8 h-8 rounded-md border transition-all duration-150 cursor-pointer hover:opacity-90 active:scale-95 shrink-0"
+              style={{ color: 'var(--ap-header-text)' }}
+            >
+              <ToggleThemeIcon className="w-4 h-4 transition-transform duration-200" />
+            </button>
           )}
 
           <InAssetUserMenu
@@ -411,6 +333,65 @@ export const InAssetAppHeader: React.FC<InAssetAppHeaderProps> = ({
             onOpenPreferences={onOpenPreferences}
             onOpenSecurity={onOpenSecurity}
             onOpenSelfService={onOpenSelfService}
+          />
+        </div>
+      </div>
+
+      {/* Compact Secondary Context Strip for Mobile (<768px) & Tablet (768px-1279px) */}
+      <div
+        className="xl:hidden px-3 sm:px-4 py-1.5 border-t flex items-center justify-between gap-2 text-xs w-full overflow-x-auto ap-no-scrollbar"
+        style={{ borderColor: 'var(--ap-header-border)' }}
+      >
+        {/* Mobile Site Filter (hidden >=md because primary header renders it at md+) */}
+        <div className="flex items-center gap-2 min-w-0">
+          {onSelectSite && scopedSites.length > 0 ? (
+            <div className="md:hidden ap-header-control flex items-center gap-1.5 px-2 h-7 rounded-md border text-[11px] min-w-0 max-w-[190px]">
+              <MapPin
+                className="w-3 h-3 shrink-0"
+                style={{ color: 'var(--ap-header-muted)' }}
+              />
+              <select
+                aria-label="Filter by site or plant (mobile)"
+                value={selectedSiteId || ''}
+                onChange={(e) => onSelectSite(e.target.value ? Number(e.target.value) : null)}
+                className="bg-transparent font-medium focus:outline-none cursor-pointer text-[11px] w-full truncate"
+              >
+                <option value="" className="bg-slate-900 text-white">
+                  All Sites ({scopedSites.length})
+                </option>
+                {scopedSites.map((s) => (
+                  <option key={s.id} value={s.id} className="bg-slate-900 text-white">
+                    {s.code ? `${s.code} — ${s.name}` : s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <span className="md:hidden text-[11px] font-medium truncate" style={{ color: 'var(--ap-header-muted)' }}>
+              {tenantDisplayName || 'AssetPlus Enterprise'}
+            </span>
+          )}
+
+          <span className="hidden md:inline text-[11px] font-medium truncate" style={{ color: 'var(--ap-header-muted)' }}>
+            {currentCompany ? `${currentCompany.name} (${currentCompany.code})` : `${companies.length} Legal Entities`}
+          </span>
+        </div>
+
+        {/* Mobile/Tablet Valuation As-Of Date */}
+        <div className="ap-header-control flex items-center gap-1.5 px-2 h-7 rounded-md border text-[11px] shrink-0 ml-auto">
+          <Calendar
+            className="w-3 h-3 shrink-0"
+            style={{ color: 'var(--ap-header-muted)' }}
+          />
+          <span className="hidden sm:inline" style={{ color: 'var(--ap-header-muted)' }}>
+            As of
+          </span>
+          <input
+            type="date"
+            aria-label="As-of valuation date (mobile/tablet)"
+            value={asOfDate}
+            onChange={(e) => onAsOfDateChange(e.target.value)}
+            className="bg-transparent font-mono tabular-nums font-medium focus:outline-none cursor-pointer text-[11px] w-[104px]"
           />
         </div>
       </div>

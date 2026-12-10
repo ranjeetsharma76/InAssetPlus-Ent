@@ -83,6 +83,8 @@ const MODULE_INDEX: Array<{ appId: InAssetAppId; tab: string; label: string; key
   { appId: 'admin', tab: 'master-data', label: 'Master Data — Enterprise Master Data', keywords: 'master data companies sites buildings floors rooms storerooms departments cost centres employees vendors categories gl' },
   { appId: 'admin', tab: 'admin-users', label: 'Administration — Users & Access', keywords: 'users roles permissions sso ad access rbac' },
   { appId: 'admin', tab: 'admin-appearance', label: 'Appearance & Branding', keywords: 'appearance theme palette dark light branding logo' },
+  { appId: 'admin', tab: 'admin-setup', label: 'Platform Setup & Infrastructure', keywords: 'platform setup infrastructure sso iis entra adfs sql migration secrets' },
+  { appId: 'admin', tab: 'admin-sso', label: 'Directory & SSO Federation (IIS / Entra / AD FS)', keywords: 'sso iis windows auth entra oidc adfs active directory ldap' },
   { appId: 'admin', tab: 'admin-secrets', label: 'Secret Management (Vault)', keywords: 'secret vault rmk dek dpapi azure key vault rotation' },
   { appId: 'admin', tab: 'admin-backup', label: 'Backup & Restore', keywords: 'backup snapshot restore upload archive wal' },
   { appId: 'admin', tab: 'admin-db-migration', label: 'Database Migration', keywords: 'sql server mssql sqlite migration ddl cutover rollback database' },

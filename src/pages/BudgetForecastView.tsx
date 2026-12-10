@@ -38,12 +38,14 @@ import {
   BudgetForecastResponse,
   BudgetRefreshItem,
   BudgetRenewalCalendarItem,
+  ItamYoyProcurementResponse,
 } from '../types/itamEam.ts';
 import { fetchJson } from '../lib/api.ts';
 import { exportToCsv } from '../lib/exportService.ts';
 import { InAssetPageHeader, InAssetPageTab } from '../components/layout/InAssetPageHeader.tsx';
 import { InAssetDataGrid, ExtendedColumnDefinition } from '../components/grid/InAssetDataGrid.tsx';
 import { BudgetForecastCharts, formatBudgetINR } from '../components/budget/BudgetForecastCharts.tsx';
+import { ItamYoyProcurementChart } from '../components/itam/ItamYoyProcurementChart.tsx';
 import { BudgetTargetModal } from '../components/budget/BudgetTargetModal.tsx';
 import { BudgetForecastItemModal } from '../components/budget/BudgetForecastItemModal.tsx';
 import { BudgetPrintReportModal } from '../components/budget/BudgetPrintReportModal.tsx';
@@ -92,6 +94,7 @@ export const BudgetForecastView: React.FC<BudgetForecastViewProps> = ({
   const [headcountGrowth, setHeadcountGrowth] = useState<number>(0);
 
   const [forecast, setForecast] = useState<BudgetForecastResponse | null>(null);
+  const [yoyItam, setYoyItam] = useState<ItamYoyProcurementResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -125,6 +128,15 @@ export const BudgetForecastView: React.FC<BudgetForecastViewProps> = ({
 
       const data = await fetchJson<BudgetForecastResponse>(`/api/budget/forecast?${params.toString()}`);
       setForecast(data);
+
+      if (domain === 'ITAM' || domain === 'ALL') {
+        const yoyQs = selectedCompanyId ? `?company_id=${selectedCompanyId}` : '';
+        fetchJson<ItamYoyProcurementResponse>(`/api/itam/yoy-procurement${yoyQs}`)
+          .then(setYoyItam)
+          .catch(() => setYoyItam(null));
+      } else {
+        setYoyItam(null);
+      }
     } catch (err: any) {
       setError(err.message || 'Unable to load budget forecast');
     } finally {
@@ -1336,16 +1348,66 @@ export const BudgetForecastView: React.FC<BudgetForecastViewProps> = ({
 
       {/* Sub-Tab 1: Cash-Flow & Mix */}
       {subTab === 'overview' && forecast && (
-        <BudgetForecastCharts
-          monthlyCashflow={forecast.monthly_cashflow}
-          categoryBreakdown={forecast.category_breakdown}
-          domain={domain}
-          domainRollup={forecast.domain_rollup}
-          fiscalYear={forecast.fiscal_year}
-          refreshPipeline={forecast.refresh_pipeline}
-          financeReconciliation={forecast.finance_reconciliation}
-          escalationPct={escalationPct}
-        />
+        <div className="space-y-5">
+          <BudgetForecastCharts
+            monthlyCashflow={forecast.monthly_cashflow}
+            categoryBreakdown={forecast.category_breakdown}
+            domain={domain}
+            domainRollup={forecast.domain_rollup}
+            fiscalYear={forecast.fiscal_year}
+            refreshPipeline={forecast.refresh_pipeline}
+            financeReconciliation={forecast.finance_reconciliation}
+            escalationPct={escalationPct}
+          />
+
+          {(domain === 'ITAM' || domain === 'ALL') && yoyItam && yoyItam.fiscal_years.length > 0 && (
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs p-5 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                    <Laptop className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      Historical Year-on-Year IT Asset Procurement vs. FY {forecast.fiscal_year} Plan
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Indian Financial Year (Apr–Mar) capitalized IT acquisitions (incl. retired history) &amp; un-capitalized PO pipeline alongside proposed CapEx
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums shrink-0">
+                  <span className="px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">
+                    {yoyItam.total_units_acquired} IT Units · {formatBudgetINR(yoyItam.total_realized_spend, true)}
+                  </span>
+                  {yoyItam.latest_yoy_spend_delta_pct !== null && (
+                    <span
+                      className={`px-2.5 py-1 rounded-md font-bold ${
+                        yoyItam.latest_yoy_spend_delta_pct >= 0
+                          ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
+                          : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                      }`}
+                    >
+                      {yoyItam.latest_yoy_spend_delta_pct >= 0 ? '+' : ''}
+                      {yoyItam.latest_yoy_spend_delta_pct}% Latest YoY
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <ItamYoyProcurementChart
+                data={yoyItam}
+                heightClass="h-64"
+                targetForecastFy={forecast.fiscal_year}
+                targetForecastCapex={
+                  domain === 'ITAM'
+                    ? forecast.summary.capex_total
+                    : forecast.domain_rollup?.itam?.capex
+                }
+              />
+            </div>
+          )}
+        </div>
       )}
 
       {/* Sub-Tab 2: Planned Custom Forecast Items (CapEx & OpEx Initiatives) */}

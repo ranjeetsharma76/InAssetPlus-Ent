@@ -42,7 +42,9 @@ export function registerAssetLifecycleRoutes(app: Express): void {
       const user: AuthenticatedUser = (req as any).user;
       const scopedCompanyId = resolveTenantCompanyId(user, req.query.company_id, false);
       const statusFilter = req.query.status ? String(req.query.status) : null;
-      const rows = await listTransferRequests(db, scopedCompanyId, statusFilter);
+      const domainRaw = typeof req.query.asset_domain === 'string' ? req.query.asset_domain.toUpperCase() : '';
+      const assetDomain = domainRaw === 'ITAM' || domainRaw === 'EAM' ? domainRaw : null;
+      const rows = await listTransferRequests(db, scopedCompanyId, statusFilter, assetDomain);
       res.json(rows);
     } catch (err) {
       return handleRouteError(res, err, 'Failed to fetch asset transfer requests');
@@ -263,8 +265,11 @@ export function registerAssetLifecycleRoutes(app: Express): void {
       const db = getActiveDb();
       const user: AuthenticatedUser = (req as any).user;
       const scopedCompanyId = resolveTenantCompanyId(user, req.query.company_id, false);
+      const domainRaw = typeof req.query.asset_domain === 'string' ? req.query.asset_domain.toUpperCase() : '';
+      const assetDomain = domainRaw === 'ITAM' || domainRaw === 'EAM' ? domainRaw : null;
       let sql = `
         SELECT r.*, a.asset_number AS primary_asset_number, a.name AS primary_asset_name,
+               COALESCE(a.asset_domain, 'ITAM') AS asset_domain,
                u.display_name AS actor_name
         FROM asset_lifecycle_restructures r
         JOIN assets a ON a.id = r.primary_asset_id
@@ -275,6 +280,10 @@ export function registerAssetLifecycleRoutes(app: Express): void {
       if (scopedCompanyId !== null) {
         sql += ' AND r.company_id = ?';
         params.push(scopedCompanyId);
+      }
+      if (assetDomain) {
+        sql += " AND COALESCE(a.asset_domain, 'ITAM') = ?";
+        params.push(assetDomain);
       }
       sql += ' ORDER BY r.id DESC';
       res.json(await db.queryAll<any>(sql, params));
@@ -397,8 +406,11 @@ export function registerAssetLifecycleRoutes(app: Express): void {
       const db = getActiveDb();
       const user: AuthenticatedUser = (req as any).user;
       const scopedCompanyId = resolveTenantCompanyId(user, req.query.company_id, false);
+      const domainRaw = typeof req.query.asset_domain === 'string' ? req.query.asset_domain.toUpperCase() : '';
+      const assetDomain = domainRaw === 'ITAM' || domainRaw === 'EAM' ? domainRaw : null;
       let sql = `
         SELECT rr.*, a.asset_number, a.name AS asset_name, a.status AS asset_status,
+               COALESCE(a.asset_domain, 'ITAM') AS asset_domain,
                ru.display_name AS requested_by_name, au.display_name AS approved_by_name
         FROM asset_retirement_requests rr
         JOIN assets a ON a.id = rr.asset_id
@@ -410,6 +422,10 @@ export function registerAssetLifecycleRoutes(app: Express): void {
       if (scopedCompanyId !== null) {
         sql += ' AND rr.company_id = ?';
         params.push(scopedCompanyId);
+      }
+      if (assetDomain) {
+        sql += " AND COALESCE(a.asset_domain, 'ITAM') = ?";
+        params.push(assetDomain);
       }
       if (req.query.status) {
         sql += ' AND rr.status = ?';

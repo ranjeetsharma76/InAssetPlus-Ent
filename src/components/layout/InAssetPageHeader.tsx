@@ -93,7 +93,7 @@ export const InAssetPageHeader: React.FC<InAssetPageHeaderProps> = ({
         </div>
 
         {(actions || asOfDate) && (
-          <div className="flex items-center gap-2 flex-wrap xl:justify-end xl:max-w-[56%]">
+          <div className="flex items-center gap-2 flex-wrap w-full xl:w-auto xl:justify-end xl:max-w-[56%]">
             {asOfDate && (
               <div className="flex items-center gap-1.5 text-xs font-medium ap-surface px-2.5 py-1.5 rounded-md border whitespace-nowrap">
                 <Calendar
@@ -114,7 +114,7 @@ export const InAssetPageHeader: React.FC<InAssetPageHeaderProps> = ({
       {/* Unified Horizontal Module Tabs */}
       {tabs && tabs.length > 0 && onTabChange && (
         <div
-          className="flex items-center gap-1 overflow-x-auto border-b ap-divider text-xs"
+          className="flex items-center gap-1 overflow-x-auto ap-scroll-x ap-no-scrollbar border-b ap-divider text-xs -mx-1 px-1 sm:mx-0 sm:px-0"
           role="tablist"
           aria-label={`${title} sections`}
         >
@@ -131,21 +131,26 @@ export const InAssetPageHeader: React.FC<InAssetPageHeaderProps> = ({
                 style={
                   isActive
                     ? {
+                        backgroundColor: 'var(--ap-primary)',
                         borderBottomColor: 'var(--ap-primary)',
-                        color: 'var(--ap-primary)',
+                        color: 'var(--ap-primary-fg)',
                       }
                     : undefined
                 }
-                className={`flex items-center gap-1.5 px-3 py-2 border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-t-md border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   isActive
-                    ? 'font-semibold'
-                    : 'border-transparent ap-text-muted hover:text-[var(--ap-text)] font-medium'
+                    ? 'font-semibold shadow-2xs'
+                    : 'border-transparent ap-text-muted hover:text-[var(--ap-text)] hover:bg-[var(--ap-surface-hover)] font-medium'
                 }`}
               >
                 {Icon && <Icon className="w-3.5 h-3.5 shrink-0" />}
                 <span>{tab.label}</span>
                 {tab.count !== undefined && tab.count !== null && (
-                  <span className="text-[11px] font-mono tabular-nums opacity-75">
+                  <span
+                    className={`text-[11px] font-mono tabular-nums ${
+                      isActive ? 'opacity-90' : 'opacity-75'
+                    }`}
+                  >
                     ({tab.count})
                   </span>
                 )}

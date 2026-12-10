@@ -248,6 +248,8 @@ export function resolveAppForTab(tab: string, fallbackApp: InAssetAppId = 'opera
     tab === 'governance' ||
     tab === 'admin-backup' ||
     tab === 'admin-appearance' ||
+    tab === 'admin-setup' ||
+    tab === 'admin-sso' ||
     tab === 'admin-db-migration' ||
     tab === 'admin-secrets' ||
     tab === 'admin-automation'

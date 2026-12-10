@@ -34,6 +34,7 @@ import {
   normalizeEnterprisePaletteId,
   validateSafeHexColor,
 } from '../../shared/enterpriseTheme.ts';
+import { sanitizeSafeLogoUrl } from '../../shared/urlSafety.ts';
 
 function validateSafeLogoUrl(raw: unknown): string | null {
   if (raw === null || raw === undefined || raw === '') return null;
@@ -42,25 +43,14 @@ function validateSafeLogoUrl(raw: unknown): string | null {
   }
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  if (trimmed.length > 512) {
-    throw new HttpError(400, 'Logo URL cannot exceed 512 characters.');
+  const sanitized = sanitizeSafeLogoUrl(trimmed);
+  if (!sanitized) {
+    throw new HttpError(
+      400,
+      'Logo URL must be a valid local path (/...), https:// or http:// URL, or raster PNG/JPEG/WebP/GIF data URI (SVG and script schemes are blocked).'
+    );
   }
-  const lower = trimmed.toLowerCase();
-  if (
-    lower.startsWith('javascript:') ||
-    lower.startsWith('vbscript:') ||
-    lower.startsWith('data:')
-  ) {
-    throw new HttpError(400, 'Unsafe logo URL scheme is not permitted.');
-  }
-  if (
-    !trimmed.startsWith('https://') &&
-    !trimmed.startsWith('http://') &&
-    !trimmed.startsWith('/')
-  ) {
-    throw new HttpError(400, 'Logo URL must be an https://, http://, or application-relative (/) path.');
-  }
-  return trimmed;
+  return sanitized;
 }
 
 export interface OrganizationAppearanceRecord {
@@ -88,11 +78,7 @@ export interface CompanyBrandingRecord {
 }
 
 function sanitizeStoredLogoUrl(raw: unknown): string | null {
-  try {
-    return validateSafeLogoUrl(raw);
-  } catch {
-    return null;
-  }
+  return sanitizeSafeLogoUrl(raw);
 }
 
 async function readOrganizationAppearance(): Promise<OrganizationAppearanceRecord> {

@@ -26,6 +26,7 @@ interface RegisterAssetModalProps {
   selectedCompanyId: number | null;
   initialCatalogItem?: AssetCatalogItem | null;
   currentUser?: User | null;
+  domain?: 'ITAM' | 'EAM' | 'ALL';
 }
 
 export const RegisterAssetModal: React.FC<RegisterAssetModalProps> = (props) => {

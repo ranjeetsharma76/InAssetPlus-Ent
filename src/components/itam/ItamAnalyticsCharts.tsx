@@ -18,7 +18,8 @@ import {
   Legend,
 } from 'recharts';
 import { Laptop, KeyRound, ChevronRight } from 'lucide-react';
-import { ItamSoftwareLicense } from '../../types/itamEam.ts';
+import { ItamSoftwareLicense, ItamYoyProcurementResponse } from '../../types/itamEam.ts';
+import { ItamYoyProcurementChart } from './ItamYoyProcurementChart.tsx';
 
 export interface ItamEnrichedEndpoint {
   id: number;
@@ -37,7 +38,9 @@ export interface ItamEnrichedEndpoint {
 interface ItamAnalyticsChartsProps {
   endpoints: ItamEnrichedEndpoint[];
   licenses: ItamSoftwareLicense[];
+  yoyProcurement?: ItamYoyProcurementResponse | null;
   onNavigateTab: (tab: string) => void;
+  onOpenBudget?: () => void;
 }
 
 const PALETTE = ['#2563eb', '#06b6d4', '#6366f1', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899'];
@@ -71,9 +74,11 @@ function normalizeOsFamily(osName?: string | null): string {
 export const ItamAnalyticsCharts: React.FC<ItamAnalyticsChartsProps> = ({
   endpoints,
   licenses,
+  yoyProcurement = null,
   onNavigateTab,
+  onOpenBudget,
 }) => {
-  const [fleetMode, setFleetMode] = useState<'category' | 'os' | 'compliance'>('category');
+  const [fleetMode, setFleetMode] = useState<'category' | 'os' | 'compliance' | 'yoy'>('category');
   const [samMode, setSamMode] = useState<'seats' | 'spend'>('seats');
   const [selectedSlice, setSelectedSlice] = useState<string | null>(null);
 
@@ -151,20 +156,25 @@ export const ItamAnalyticsCharts: React.FC<ItamAnalyticsChartsProps> = ({
             </div>
             <div className="min-w-0">
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
-                IT Fleet Composition &amp; Telemetry
+                {fleetMode === 'yoy'
+                  ? 'Year-on-Year IT Asset Procurement (FY Apr–Mar)'
+                  : 'IT Fleet Composition & Telemetry'}
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                Click any segment to inspect endpoint count &amp; acquisition spend
+                {fleetMode === 'yoy'
+                  ? 'Realized historical IT capital spend (incl. retired assets), open POs & units acquired per FY'
+                  : 'Click any segment to inspect endpoint count & acquisition spend'}
               </p>
             </div>
           </div>
 
-          <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-0.5 text-[11px] font-semibold">
+          <div className="inline-flex flex-wrap rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-0.5 text-[11px] font-semibold">
             {(
               [
                 { id: 'category', label: 'Category' },
                 { id: 'os', label: 'OS Mix' },
                 { id: 'compliance', label: 'Compliance' },
+                { id: 'yoy', label: 'YoY Spend' },
               ] as const
             ).map((opt) => (
               <button
@@ -185,7 +195,9 @@ export const ItamAnalyticsCharts: React.FC<ItamAnalyticsChartsProps> = ({
           </div>
         </div>
 
-        {fleetSlices.length === 0 ? (
+        {fleetMode === 'yoy' ? (
+          <ItamYoyProcurementChart data={yoyProcurement} heightClass="h-56" />
+        ) : fleetSlices.length === 0 ? (
           <div className="h-60 flex items-center justify-center text-xs text-slate-400">
             No active IT hardware endpoints in current scope.
           </div>
@@ -289,18 +301,34 @@ export const ItamAnalyticsCharts: React.FC<ItamAnalyticsChartsProps> = ({
           </div>
         )}
 
-        <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px]">
-          <span className="text-slate-500 dark:text-slate-400">
-            Total Hardware Capitalized Value:{' '}
-            <strong className="font-mono text-slate-800 dark:text-slate-200">
-              {formatFullINR(endpoints.reduce((s, e) => s + e.acquisition, 0))}
-            </strong>
-          </span>
+        <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          {fleetMode === 'yoy' && yoyProcurement ? (
+            <span className="text-slate-500 dark:text-slate-400">
+              Multi-FY IT Spend:{' '}
+              <strong className="font-mono text-slate-800 dark:text-slate-200">
+                {formatFullINR(yoyProcurement.total_realized_spend)}
+              </strong>{' '}
+              ({yoyProcurement.total_units_acquired} units
+              {yoyProcurement.latest_yoy_spend_delta_pct !== null
+                ? ` · ${yoyProcurement.latest_yoy_spend_delta_pct >= 0 ? '+' : ''}${yoyProcurement.latest_yoy_spend_delta_pct}% latest YoY`
+                : ''}
+              )
+            </span>
+          ) : (
+            <span className="text-slate-500 dark:text-slate-400">
+              Total Hardware Capitalized Value:{' '}
+              <strong className="font-mono text-slate-800 dark:text-slate-200">
+                {formatFullINR(endpoints.reduce((s, e) => s + e.acquisition, 0))}
+              </strong>
+            </span>
+          )}
           <button
-            onClick={() => onNavigateTab('itam-hardware')}
+            onClick={() =>
+              fleetMode === 'yoy' && onOpenBudget ? onOpenBudget() : onNavigateTab('itam-hardware')
+            }
             className="text-blue-600 dark:text-blue-400 font-semibold hover:underline flex items-center gap-0.5 cursor-pointer"
           >
-            <span>Open HAM Register</span>
+            <span>{fleetMode === 'yoy' && onOpenBudget ? 'Open ITAM Budget' : 'Open HAM Register'}</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>

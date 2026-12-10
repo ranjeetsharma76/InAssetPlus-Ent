@@ -22,7 +22,9 @@ import {
   Save,
   UserCheck,
   Ban,
+  Wand2,
 } from 'lucide-react';
+import { IisWindowsAuthWizardModal } from './IisWindowsAuthWizardModal.tsx';
 
 type EnterpriseAuthProviderId =
   | 'LOCAL_AUTH'
@@ -178,6 +180,7 @@ export const EnterpriseAuthAdminPanel: React.FC<EnterpriseAuthAdminPanelProps> =
   const [draftSecret, setDraftSecret] = useState('');
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [iisWizardOpen, setIisWizardOpen] = useState(false);
   const [testResult, setTestResult] = useState<{
     ok: boolean;
     message: string;
@@ -661,7 +664,28 @@ export const EnterpriseAuthAdminPanel: React.FC<EnterpriseAuthAdminPanelProps> =
 
                 {/* IIS WINDOWS AUTH SPECIFIC SETTINGS */}
                 {selectedProvider.providerId === 'IIS_WINDOWS_AUTH' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div className="space-y-4">
+                    <div className="p-3.5 rounded-lg border border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/75 dark:bg-indigo-950/35 flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-indigo-950 dark:text-indigo-100 flex items-center gap-1.5">
+                          <Wand2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                          <span>Guided IIS Windows Authentication Setup Wizard</span>
+                        </div>
+                        <p className="text-[11px] text-indigo-800/85 dark:text-indigo-300/85 mt-0.5">
+                          Auto-generates Vault proxy secret, downloads an elevated PowerShell + <code className="font-mono">web.config</code> IIS installer, and probes live headers.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIisWizardOpen(true)}
+                        className="px-3.5 py-2 rounded-lg ap-btn-primary text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 shadow-xs"
+                      >
+                        <Wand2 className="w-3.5 h-3.5" />
+                        <span>Launch IIS Setup Wizard</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                     <div>
                       <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
                         Trusted Identity Header Name
@@ -808,6 +832,7 @@ export const EnterpriseAuthAdminPanel: React.FC<EnterpriseAuthAdminPanelProps> =
                       />
                       <span>Queue Unmapped Windows Identities for Review</span>
                     </label>
+                    </div>
                   </div>
                 )}
 
@@ -1448,6 +1473,23 @@ export const EnterpriseAuthAdminPanel: React.FC<EnterpriseAuthAdminPanelProps> =
             </div>
           )}
         </div>
+      )}
+      {iisWizardOpen && (
+        <IisWindowsAuthWizardModal
+          isOpen={iisWizardOpen}
+          onClose={() => setIisWizardOpen(false)}
+          canModifyAuth={canModifyAuth}
+          initialConfig={draftConfig}
+          initialEnabled={draftEnabled}
+          hasExistingSecret={Boolean(
+            providers.find((p) => p.providerId === 'IIS_WINDOWS_AUTH')?.hasSecretConfigured
+          )}
+          onConfigSaved={loadAll}
+          onNavigateToIdentities={() => {
+            setSubTab('identities');
+            setLinkProviderId('IIS_WINDOWS_AUTH');
+          }}
+        />
       )}
     </div>
   );

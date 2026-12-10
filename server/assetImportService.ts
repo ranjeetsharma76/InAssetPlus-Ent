@@ -8,6 +8,10 @@ import { IDatabaseProvider, ITransactionContext } from './database/types.ts';
 import { assertPermissionInScope } from './rbac/authorizationEngine.ts';
 import { formatScaled4, parseDecimalToScaled4 } from './services/enterpriseFinanceTaxService.ts';
 import { appendAuditLog } from './services/auditLedgerService.ts';
+import {
+  classifyCategoryDomain,
+  isCategoryAllowedInDomain,
+} from '../shared/assetDomainPolicy.ts';
 
 export interface ParsedSpreadsheetResult {
   headers: string[];
@@ -472,6 +476,7 @@ export interface EvaluatedImportRow {
     manufacturer: string | null;
     model: string | null;
     hostname: string | null;
+    assetDomain: 'ITAM' | 'EAM';
     categoryId: number;
     categoryName: string;
     assetClassId: number | null;
@@ -528,6 +533,7 @@ export interface EvaluatedImportRow {
 
 export interface EvaluateImportOptions {
   autoCreateLocations?: boolean;
+  assetDomain?: 'ITAM' | 'EAM';
 }
 
 export async function evaluateAssetImportRows(
@@ -616,6 +622,7 @@ export async function evaluateAssetImportRows(
     const l1CatVal = pickField(row, ['Level1Category', 'Level 1 Category', 'Category', 'category_code', 'CategoryCode']).value;
     const l2CatVal = pickField(row, ['Level2Category', 'Level 2 Category', 'SubCategory', 'Sub Category']).value;
     const classVal = pickField(row, ['AssetClass', 'class_code', 'Class']).value;
+    const rowDomainRaw = pickField(row, ['AssetDomain', 'Asset Domain', 'asset_domain', 'Domain']).value;
 
     const siteVal = pickField(row, ['Branch', 'Site', 'site_code', 'SiteCode', 'BranchName']).value;
     const mainLoc = pickField(row, ['Main Location', 'MainLocation']).value;
@@ -1097,6 +1104,31 @@ export async function evaluateAssetImportRows(
     if (normTag) fileTags.add(normTag);
     if (normSerialKey) fileSerials.add(normSerialKey);
 
+    const explicitRowDom = rowDomainRaw ? rowDomainRaw.trim().toUpperCase() : '';
+    const resolvedDomain: 'ITAM' | 'EAM' =
+      options.assetDomain === 'ITAM' || options.assetDomain === 'EAM'
+        ? options.assetDomain
+        : explicitRowDom === 'EAM'
+        ? 'EAM'
+        : explicitRowDom === 'ITAM'
+        ? 'ITAM'
+        : resolvedCat && classifyCategoryDomain(resolvedCat) === 'EAM'
+        ? 'EAM'
+        : 'ITAM';
+
+    if (explicitRowDom && (explicitRowDom === 'ITAM' || explicitRowDom === 'EAM') && options.assetDomain && explicitRowDom !== options.assetDomain) {
+      errors.push({
+        field: 'AssetDomain',
+        message: `Row specifies domain '${explicitRowDom}' which conflicts with active ${options.assetDomain} import scope`,
+      });
+    }
+    if (resolvedCat && !isCategoryAllowedInDomain(resolvedCat, resolvedDomain)) {
+      errors.push({
+        field: 'Level1Category',
+        message: `Category '${resolvedCat.name}' belongs to ${classifyCategoryDomain(resolvedCat)} and is not permitted in ${resolvedDomain} import`,
+      });
+    }
+
     if (errors.length > 0) {
       errorCount++;
       evaluatedRows.push({
@@ -1166,6 +1198,7 @@ export async function evaluateAssetImportRows(
         manufacturer,
         model,
         hostname,
+        assetDomain: resolvedDomain,
         categoryId: resolvedCat.id,
         categoryName: resolvedCat.name,
         assetClassId: resolvedClassId,
@@ -1288,6 +1321,7 @@ export async function executeValidatedAssetImport(
     skipInvalidOrDuplicates?: boolean;
     autoCreateLocations?: boolean;
     openingBalanceStatus?: 'APPROVED' | 'DRAFT';
+    assetDomain?: 'ITAM' | 'EAM';
   } = {},
   provider?: IDatabaseProvider
 ) {
@@ -1302,6 +1336,7 @@ export async function executeValidatedAssetImport(
 
   const evaluation = await evaluateAssetImportRows(targetCompanyId, rawRows, activeDb, {
     autoCreateLocations: options.autoCreateLocations,
+    assetDomain: options.assetDomain,
   });
   const validRows = evaluation.previewRows.filter((r) => r.status === 'VALID_NEW' && r.resolved);
   const duplicateRows = evaluation.previewRows.filter((r) => r.status === 'DUPLICATE');
@@ -1353,7 +1388,7 @@ export async function executeValidatedAssetImport(
 
   const insertAssetSql = `
     INSERT INTO assets (
-      company_id, asset_number, asset_tag, customer_asset_number, barcode_option,
+      company_id, asset_domain, asset_number, asset_tag, customer_asset_number, barcode_option,
       name, description, category_id, asset_class_id,
       serial_number, manufacturer, model, hostname, site_id, location_id, department_id,
       cost_center_id, gl_account_id, legacy_cost_center_text, legacy_gl_account_text,
@@ -1367,7 +1402,7 @@ export async function executeValidatedAssetImport(
       import_batch_id, notes,
       created_at, created_by_user_id, updated_at, updated_by_user_id
     ) VALUES (
-      ?, ?, ?, ?, ?,
+      ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?,
       ?, ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?,
@@ -1481,6 +1516,7 @@ export async function executeValidatedAssetImport(
 
       const newAssetId = await tx.executeInsert(insertAssetSql, [
         targetCompanyId,
+        r.assetDomain,
         assetNumber,
         finalTag,
         r.customerAssetNumber,

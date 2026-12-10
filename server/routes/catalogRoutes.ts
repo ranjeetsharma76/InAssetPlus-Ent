@@ -12,6 +12,10 @@ import {
   sendCsvFile,
 } from '../utils/exportHelpers.ts';
 import { assertPermissionInScope } from '../rbac/authorizationEngine.ts';
+import {
+  isCategoryAllowedInDomain,
+  resolveCatalogItemDomain,
+} from '../../shared/assetDomainPolicy.ts';
 
 export function registerCatalogRoutes(app: Express) {
   // ==========================================
@@ -22,14 +26,18 @@ export function registerCatalogRoutes(app: Express) {
   app.get('/api/catalog', async (req: Request, res: Response) => {
     try {
       const currentUser: AuthenticatedUser = (req as any).user;
-      const { company_id, category_id, search } = req.query;
+      const { company_id, category_id, search, asset_domain } = req.query;
       const scopedCompanyId = resolveTenantCompanyId(currentUser, company_id, false);
       const activeDb = getActiveDb();
+      const domainFilterRaw = typeof asset_domain === 'string' ? asset_domain.trim().toUpperCase() : '';
+      const domainFilter = domainFilterRaw === 'ITAM' || domainFilterRaw === 'EAM' ? domainFilterRaw : null;
 
       let query = `
         SELECT c.*,
                cat.name as category_name,
+               cat.code as category_code,
                cls.name as asset_class_name,
+               cls.code as asset_class_code,
                v.name as preferred_vendor_name
         FROM asset_catalog_items c
         LEFT JOIN asset_categories cat ON cat.id = c.category_id
@@ -53,7 +61,13 @@ export function registerCatalogRoutes(app: Express) {
       }
       query += ' ORDER BY c.id ASC';
 
-      const rows = await activeDb.queryAll<any>(query, params);
+      const rowsRaw = await activeDb.queryAll<any>(query, params);
+      const rows = rowsRaw
+        .map((item) => ({
+          ...item,
+          asset_domain: resolveCatalogItemDomain(item),
+        }))
+        .filter((item) => !domainFilter || item.asset_domain === domainFilter);
 
       const catalogWithStock = await Promise.all(
         rows.map(async (item) => {
@@ -70,8 +84,9 @@ export function registerCatalogRoutes(app: Express) {
               COUNT(CASE WHEN status != 'DISPOSED' THEN 1 END) as total_fleet
             FROM assets
             WHERE (LOWER(model) = LOWER(?) OR LOWER(name) LIKE LOWER(?))
+              AND COALESCE(asset_domain, 'ITAM') = ?
           `;
-          const stockParams: any[] = [item.model, `%${String(item.name || '').split(' ')[0]}%`];
+          const stockParams: any[] = [item.model, `%${String(item.name || '').split(' ')[0]}%`, item.asset_domain];
           if (scopedCompanyId !== null) {
             stockSql += ' AND company_id = ?';
             stockParams.push(scopedCompanyId);
@@ -102,14 +117,18 @@ export function registerCatalogRoutes(app: Express) {
 
   async function getCatalogExportData(req: Request) {
     const currentUser: AuthenticatedUser = (req as any).user;
-    const { company_id, category_id, search } = req.query;
+    const { company_id, category_id, search, asset_domain } = req.query;
     const scopedCompanyId = resolveTenantCompanyId(currentUser, company_id, false);
     const activeDb = getActiveDb();
+    const domainFilterRaw = typeof asset_domain === 'string' ? asset_domain.trim().toUpperCase() : '';
+    const domainFilter = domainFilterRaw === 'ITAM' || domainFilterRaw === 'EAM' ? domainFilterRaw : null;
 
     let query = `
       SELECT c.*,
              cat.name as category_name,
+             cat.code as category_code,
              cls.name as asset_class_name,
+             cls.code as asset_class_code,
              v.name as preferred_vendor_name
       FROM asset_catalog_items c
       LEFT JOIN asset_categories cat ON cat.id = c.category_id
@@ -133,7 +152,13 @@ export function registerCatalogRoutes(app: Express) {
     }
     query += ' ORDER BY c.id ASC';
 
-    const rows = await activeDb.queryAll<any>(query, params);
+    const rowsRaw = await activeDb.queryAll<any>(query, params);
+    const rows = rowsRaw
+      .map((item) => ({
+        ...item,
+        asset_domain: resolveCatalogItemDomain(item),
+      }))
+      .filter((item) => !domainFilter || item.asset_domain === domainFilter);
 
     return Promise.all(
       rows.map(async (item) => {
@@ -159,8 +184,9 @@ export function registerCatalogRoutes(app: Express) {
             COUNT(CASE WHEN status != 'DISPOSED' THEN 1 END) as total_fleet
           FROM assets
           WHERE (LOWER(model) = LOWER(?) OR LOWER(name) LIKE LOWER(?))
+            AND COALESCE(asset_domain, 'ITAM') = ?
         `;
-        const stockParams: any[] = [item.model, `%${String(item.name || '').split(' ')[0]}%`];
+        const stockParams: any[] = [item.model, `%${String(item.name || '').split(' ')[0]}%`, item.asset_domain];
         if (scopedCompanyId !== null) {
           stockSql += ' AND company_id = ?';
           stockParams.push(scopedCompanyId);
@@ -239,6 +265,7 @@ export function registerCatalogRoutes(app: Express) {
         model,
         category_id,
         asset_class_id,
+        asset_domain,
         specifications,
         benchmark_cost = 0,
         currency_code = 'INR',
@@ -258,6 +285,18 @@ export function registerCatalogRoutes(app: Express) {
       }
 
       const activeDb = getActiveDb();
+      const requestedDomainRaw = typeof asset_domain === 'string' ? asset_domain.trim().toUpperCase() : '';
+      if (category_id && (requestedDomainRaw === 'ITAM' || requestedDomainRaw === 'EAM')) {
+        const catRow = await activeDb.queryOne<{ id: number; code: string; name: string }>(
+          'SELECT id, code, name FROM asset_categories WHERE id = ?',
+          [Number(category_id)]
+        );
+        if (catRow && !isCategoryAllowedInDomain(catRow, requestedDomainRaw)) {
+          return res.status(400).json({
+            error: `Category '${catRow.name}' cannot be added to ${requestedDomainRaw} catalog.`,
+          });
+        }
+      }
       const existing = await activeDb.queryOne<{ id: number }>(
         'SELECT id FROM asset_catalog_items WHERE catalog_code = ?',
         [catalog_code]

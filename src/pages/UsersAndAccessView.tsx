@@ -16,7 +16,6 @@ import {
   WorkflowDelegationsPanel,
 } from '../components/rbac/EnterpriseRbacPanels.tsx';
 import { InAssetPageHeader } from '../components/layout/InAssetPageHeader.tsx';
-import { EnterpriseAuthAdminPanel } from '../components/admin/EnterpriseAuthAdminPanel.tsx';
 import { fetchJson } from '../lib/api.ts';
 import { appToast } from '../components/ui/FeedbackProvider.tsx';
 import {
@@ -40,6 +39,7 @@ interface UsersAndAccessViewProps {
   sites?: Site[];
   employees: Employee[];
   onRefreshMasterData: () => Promise<void>;
+  onOpenSsoSetup?: () => void;
 }
 
 interface DirectorySummary {
@@ -59,9 +59,10 @@ export const UsersAndAccessView: React.FC<UsersAndAccessViewProps> = ({
   sites = [],
   employees,
   onRefreshMasterData,
+  onOpenSsoSetup,
 }) => {
   const [activeTab, setActiveTab] = useState<
-    'users' | 'roles' | 'matrix' | 'access-review' | 'delegations' | 'ad-federation'
+    'users' | 'roles' | 'matrix' | 'access-review' | 'delegations'
   >('users');
   const [isRefreshingDir, setIsRefreshingDir] = useState(false);
   const [dirSummary, setDirSummary] = useState<DirectorySummary | null>(null);
@@ -152,16 +153,22 @@ export const UsersAndAccessView: React.FC<UsersAndAccessViewProps> = ({
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>{rbacRoles.length} Roles · {rbacPermissions.length} Permissions</span>
             </div>
-            <div
-              className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 ${
+            <button
+              type="button"
+              onClick={onOpenSsoSetup}
+              disabled={!onOpenSsoSetup}
+              title="Configure Directory, IIS Windows Auth, Entra ID & AD FS under Platform Setup"
+              className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition ${
+                onOpenSsoSetup ? 'cursor-pointer hover:opacity-90' : ''
+              } ${
                 dirSummary?.ldapConfigured
                   ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-200 dark:border-indigo-800/70 text-indigo-800 dark:text-indigo-300'
                   : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
               }`}
             >
               <Network className="w-3.5 h-3.5" />
-              <span>{dirSummary?.ldapConfigured ? 'LDAP Vault Configured' : 'Local Auth Active'}</span>
-            </div>
+              <span>{dirSummary?.ldapConfigured ? 'LDAP / SSO Setup →' : 'AD & SSO Setup →'}</span>
+            </button>
           </>
         }
         tabs={[
@@ -170,7 +177,6 @@ export const UsersAndAccessView: React.FC<UsersAndAccessViewProps> = ({
           { id: 'matrix', label: 'Permission Matrix', icon: SlidersHorizontal },
           { id: 'access-review', label: 'Access Review', icon: ClipboardCheck },
           { id: 'delegations', label: 'Workflow Delegations', icon: GitBranch },
-          { id: 'ad-federation', label: 'Directory & SSO Federation', icon: Network },
         ]}
         activeTab={activeTab}
         onTabChange={(id) => setActiveTab(id as any)}
@@ -245,14 +251,6 @@ export const UsersAndAccessView: React.FC<UsersAndAccessViewProps> = ({
             await onRefreshMasterData();
             setUsersRefreshTick((t) => t + 1);
           }}
-        />
-      )}
-
-      {/* Tab 6 Content: Wave 4 Enterprise Authentication Providers & Identity Mapping */}
-      {activeTab === 'ad-federation' && (
-        <EnterpriseAuthAdminPanel
-          currentUser={currentUser}
-          onRefreshMasterData={onRefreshMasterData}
         />
       )}
     </div>

@@ -3,6 +3,7 @@ import { Asset } from '../types/inasset.ts';
 import { X, Printer, CheckCircle2 } from 'lucide-react';
 import { fetchJson } from '../lib/api.ts';
 import { generateCode128SvgDataUrl } from '../lib/barcode.ts';
+import { AssetPlusBrandLockup, TenantBrandLogo } from './ui/EnterprisePrimitives.tsx';
 
 interface PrintableAssetCardModalProps {
   isOpen: boolean;
@@ -99,17 +100,24 @@ export const PrintableAssetCardModal: React.FC<PrintableAssetCardModalProps> = (
           {/* Header */}
           <div className="flex items-center justify-between pb-4 border-b-2 border-slate-800">
             <div className="flex items-center gap-4">
-              <img
-                src={a.company_logo_url || '/inteva-logo.png'}
-                alt="Entity Logo"
-                className="h-9 w-auto object-contain"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = '/inteva-logo.png';
-                }}
-              />
+              {a.company_logo_url ? (
+                <TenantBrandLogo
+                  src={a.company_logo_url}
+                  alt={a.company_name || 'Entity Logo'}
+                  surface="light"
+                  imgClassName="h-9 w-auto object-contain"
+                />
+              ) : (
+                <AssetPlusBrandLockup
+                  layout="horizontal"
+                  surface="light"
+                  size="md"
+                  editionLabel="Enterprise"
+                />
+              )}
               <div className="h-9 w-px bg-slate-300" />
               <div>
-                <h1 className="text-lg font-black tracking-tight uppercase">InAsset Management Card</h1>
+                <h1 className="text-lg font-black tracking-tight uppercase">AssetPlus Identification Card</h1>
                 <p className="text-xs font-bold text-slate-600 uppercase tracking-wider">
                   {a.company_name || 'Enterprise Asset Management'}
                 </p>

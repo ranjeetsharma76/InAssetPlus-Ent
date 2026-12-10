@@ -671,3 +671,36 @@ export interface BudgetForecastResponse {
   custom_items: BudgetForecastItem[];
 }
 
+export interface ItamYoyProcurementYear {
+  fiscal_year: string;
+  label: string;
+  start_year: number;
+  realized_spend: number;
+  owned_spend: number;
+  leased_spend: number;
+  unit_count: number;
+  active_unit_count: number;
+  disposed_unit_count: number;
+  pipeline_spend: number;
+  pipeline_units: number;
+  total_committed_spend: number;
+  yoy_spend_delta_pct: number | null;
+  yoy_units_delta_pct: number | null;
+  laptops_spend: number;
+  desktops_spend: number;
+  servers_spend: number;
+  network_spend: number;
+  mobile_spend: number;
+  other_itam_spend: number;
+}
+
+export interface ItamYoyProcurementResponse {
+  current_fiscal_year: string;
+  total_realized_spend: number;
+  total_units_acquired: number;
+  total_pipeline_spend: number;
+  latest_yoy_spend_delta_pct: number | null;
+  fiscal_years: ItamYoyProcurementYear[];
+}
+
+

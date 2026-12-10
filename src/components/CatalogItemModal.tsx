@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { AssetCatalogItem, AssetCategory, AssetClass, Vendor, Company } from '../types/inasset.ts';
 import { fetchJson } from '../lib/api.ts';
 import { X, BookOpen, Plus, Trash2, CheckCircle2 } from 'lucide-react';
+import { isCategoryAllowedInDomain } from '../../shared/assetDomainPolicy.ts';
 
 interface CatalogItemModalProps {
   isOpen: boolean;
@@ -11,6 +12,7 @@ interface CatalogItemModalProps {
   classes: AssetClass[];
   vendors: Vendor[];
   companyId: number;
+  domain?: 'ITAM' | 'EAM' | 'ALL';
   onSaved: () => void;
 }
 
@@ -22,6 +24,7 @@ export const CatalogItemModal: React.FC<CatalogItemModalProps> = ({
   classes,
   vendors,
   companyId,
+  domain = 'ALL',
   onSaved,
 }) => {
   const [catalogCode, setCatalogCode] = useState('');
@@ -43,13 +46,21 @@ export const CatalogItemModal: React.FC<CatalogItemModalProps> = ({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const scopedCategories = React.useMemo(
+    () =>
+      domain === 'ALL'
+        ? categories
+        : categories.filter((c) => isCategoryAllowedInDomain(c, domain)),
+    [categories, domain]
+  );
+
   useEffect(() => {
     if (item) {
       setCatalogCode(item.catalog_code);
       setName(item.name);
       setManufacturer(item.manufacturer);
       setModel(item.model);
-      setCategoryId(item.category_id || (categories[0]?.id ?? ''));
+      setCategoryId(item.category_id || (scopedCategories[0]?.id ?? ''));
       setClassId(item.asset_class_id || (classes[0]?.id ?? ''));
       setBenchmarkCost(String(item.benchmark_cost || 0));
       setCurrencyCode(item.currency_code || 'INR');
@@ -77,7 +88,7 @@ export const CatalogItemModal: React.FC<CatalogItemModalProps> = ({
       setName('');
       setManufacturer('');
       setModel('');
-      setCategoryId(categories[0]?.id || '');
+      setCategoryId(scopedCategories[0]?.id || '');
       setClassId(classes[0]?.id || '');
       setBenchmarkCost('50000');
       setCurrencyCode('INR');
@@ -139,6 +150,7 @@ export const CatalogItemModal: React.FC<CatalogItemModalProps> = ({
       standard_useful_life_months: Number(usefulLifeMonths) || 36,
       preferred_vendor_id: preferredVendorId || null,
       notes,
+      ...(domain !== 'ALL' ? { asset_domain: domain } : {}),
     };
 
     try {
@@ -253,7 +265,7 @@ export const CatalogItemModal: React.FC<CatalogItemModalProps> = ({
                 onChange={(e) => setCategoryId(e.target.value ? Number(e.target.value) : '')}
                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
               >
-                {categories.map((c) => (
+                {scopedCategories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>

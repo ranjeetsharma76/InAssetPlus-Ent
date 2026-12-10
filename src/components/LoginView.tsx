@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { User } from '../types/inasset.ts';
 import { fetchJson, setSessionToken } from '../lib/api.ts';
 import { ThemeSwitcher } from './theme/ThemeSwitcher.tsx';
+import { useTheme } from './theme/ThemeProvider.tsx';
+import { AssetPlusBrandLockup } from './ui/EnterprisePrimitives.tsx';
 import {
   Lock,
   User as UserIcon,
@@ -85,6 +87,8 @@ interface PublicAuthProviderOption {
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBranding }) => {
+  const { organizationDefaults } = useTheme();
+  const [customerHeroLogoFailed, setCustomerHeroLogoFailed] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -114,16 +118,23 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBra
   const [emergencyLocalAdminAvailable, setEmergencyLocalAdminAvailable] = useState(false);
   const [showEmergencyForm, setShowEmergencyForm] = useState(false);
 
-  // Dynamic Legal Entity Branding State
+  // Dynamic Tenant / Legal Entity Branding State (driven solely by DB / server; zero hardcoded customer strings)
   const [legalEntityName, setLegalEntityName] = useState<string>(
-    initialBranding?.name || 'Inteva Production Pvt. Ltd.'
+    initialBranding?.name || ''
   );
   const [legalEntityCode, setLegalEntityCode] = useState<string>(
-    initialBranding?.code || 'INBAN'
+    initialBranding?.code || ''
   );
-  const [legalEntityLogo, setLegalEntityLogo] = useState<string>(
-    initialBranding?.logo_url || '/inteva-logo-white.png'
+  const [legalEntityLogo, setLegalEntityLogo] = useState<string | null>(
+    initialBranding?.logo_url || null
   );
+
+  const customerLogoUrl = organizationDefaults.logoUrl || legalEntityLogo || null;
+  const customerDisplayName = organizationDefaults.organizationName || legalEntityName || '';
+
+  useEffect(() => {
+    setCustomerHeroLogoFailed(false);
+  }, [customerLogoUrl]);
 
   // Load enabled auth providers from server (never shows unconfigured/disabled providers)
   useEffect(() => {
@@ -375,9 +386,19 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBra
       {/* ========================================================
           LEFT SECTION — 40% Login Workspace Area
           ======================================================== */}
-      <div className="w-full lg:w-[40%] min-h-screen ap-canvas flex flex-col justify-center items-center p-6 sm:p-10 lg:p-12 relative order-1">
-        <div className="w-full max-w-md space-y-6">
-          <div className="ap-surface rounded-2xl shadow-xl border p-7 sm:p-9">
+      <div className="w-full lg:w-[40%] min-h-dvh lg:min-h-screen ap-canvas flex flex-col justify-center items-center p-4 sm:p-8 lg:p-12 relative order-1">
+        <div className="w-full max-w-md space-y-4 sm:space-y-5">
+          {/* Mobile-only dark brand bar so the exact white/gold AssetPlus lockup stays visible on narrow screens */}
+          <div className="lg:hidden inline-flex items-center px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 shadow-sm">
+            <AssetPlusBrandLockup
+              layout="horizontal"
+              surface="dark"
+              size="sm"
+              editionLabel="Enterprise"
+            />
+          </div>
+
+          <div className="ap-surface rounded-2xl shadow-xl border p-5 sm:p-8 lg:p-9">
             {/* Clean Card Header with Enterprise Theme Switcher */}
             <div className="mb-6 flex items-start justify-between gap-3">
               <div>
@@ -385,7 +406,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBra
                   Welcome Back
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                  Sign in to your AssetPlus enterprise account
+                  {customerDisplayName
+                    ? `Sign in to ${customerDisplayName} workspace`
+                    : 'Sign in to your AssetPlus enterprise account'}
                 </p>
               </div>
               <ThemeSwitcher variant="surface" compact />
@@ -713,7 +736,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBra
               <span>256-bit SSL encrypted · Enterprise RBAC · Audited Sessions</span>
             </div>
             <p className="text-[11px] text-slate-400 dark:text-slate-500">
-              © {new Date().getFullYear()} Inteva Products. All rights reserved.
+              Powered by <strong>Indozuki</strong> · © {new Date().getFullYear()} Indozuki. All rights reserved.
             </p>
           </div>
         </div>
@@ -722,7 +745,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBra
       {/* ========================================================
           RIGHT SECTION — 60% Branding Area with Wallpaper Background
           ======================================================== */}
-      <div className="w-full lg:w-[60%] min-h-[520px] lg:min-h-screen relative flex flex-col justify-between p-6 sm:p-10 lg:p-14 text-white overflow-hidden select-none order-2">
+      <div className="w-full lg:w-[60%] min-h-[340px] sm:min-h-[420px] lg:min-h-screen relative flex flex-col justify-between p-5 sm:p-10 lg:p-14 text-white overflow-hidden select-none order-2">
         {/* Dynamic Wallpaper Background */}
         <div className="absolute inset-0 z-0 overflow-hidden">
           {currentWallpaper.imageUrl ? (
@@ -754,30 +777,15 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBra
           />
         </div>
 
-        {/* Top Header: Transparent White Inteva Logo directly on Wallpaper & Wallpaper Customizer Button */}
+        {/* Top Header: Primary AssetPlus Enterprise Lockup & Wallpaper Customizer */}
         <div className="relative z-10 flex items-start justify-between gap-4">
           <div className="space-y-3">
-            {/* Transparent White Logo directly against wallpaper (NO white rectangular box) */}
-            <div className="inline-flex items-center">
-              <img
-                src="/inteva-logo-white.png"
-                alt="Inteva Products"
-                className="h-8 sm:h-9 w-auto object-contain"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = '/inteva-logo.png';
-                }}
-              />
-            </div>
-
-            {/* InAsset Application Badge */}
-            <div className="flex items-center gap-2.5 pt-1">
-              <div className="w-7 h-7 rounded-lg bg-[#5140F5] flex items-center justify-center font-bold text-white text-[11px] tracking-wider shadow-md">
-                INA
-              </div>
-              <span className="text-xl sm:text-2xl font-bold tracking-tight text-white drop-shadow-sm">
-                InAsset
-              </span>
-            </div>
+            <AssetPlusBrandLockup
+              layout="horizontal"
+              surface="dark"
+              size="lg"
+              editionLabel="Enterprise"
+            />
             <p className="text-xs sm:text-sm font-medium text-slate-300 tracking-wide">
               Enterprise Asset Management · Unified Governance Platform
             </p>
@@ -894,10 +902,30 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBra
 
         {/* Central Hero Message & Supporting Description */}
         <div className="relative z-10 max-w-xl my-8 lg:my-12 space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/25 text-indigo-300 text-xs font-semibold tracking-wide">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>Inteva Products Enterprise Operations</span>
-          </div>
+          {customerLogoUrl && !customerHeroLogoFailed ? (
+            <div className="inline-flex flex-wrap items-center gap-3.5 px-4 py-2.5 rounded-xl bg-slate-900/60 border border-white/15 backdrop-blur-sm shadow-sm">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+              <img
+                src={customerLogoUrl}
+                alt={customerDisplayName || 'Customer Organization Logo'}
+                className="h-8 sm:h-9 w-auto object-contain"
+                onError={() => setCustomerHeroLogoFailed(true)}
+              />
+              {legalEntityCode && (
+                <span className="text-[11px] font-semibold text-indigo-300/90 border-l border-white/15 pl-3 tracking-wide">
+                  {legalEntityCode}
+                </span>
+              )}
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/25 text-indigo-300 text-xs font-semibold tracking-wide">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>
+                {organizationDefaults.organizationName ||
+                  (legalEntityName ? `${legalEntityName} Operations` : 'Enterprise Asset Management')}
+              </span>
+            </div>
+          )}
 
           <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white tracking-tight leading-snug">
             One platform. Every asset. Complete lifecycle.
@@ -928,7 +956,11 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBra
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400 border-t border-white/10 pt-4">
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-indigo-400" />
-            <span>{legalEntityName} ({legalEntityCode}) · Corporate Asset Platform</span>
+            <span>
+              {organizationDefaults.organizationName || legalEntityName
+                ? `${organizationDefaults.organizationName || legalEntityName}${legalEntityCode ? ` (${legalEntityCode})` : ''} · Corporate Asset Platform`
+                : 'AssetPlus Enterprise · Powered by Indozuki'}
+            </span>
           </div>
           <div className="text-[11px] text-slate-500">
             Current: {currentWallpaper.name}

@@ -90,10 +90,9 @@ test('Wave 7A Check 1: consolidated 5-section navigation, standardized naming, R
     [
       'admin-users',
       'admin-appearance',
-      'admin-secrets',
       'admin-backup',
-      'admin-db-migration',
       'admin-automation',
+      'admin-setup',
     ]
   );
 

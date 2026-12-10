@@ -1025,7 +1025,7 @@ export default function App() {
         asOfDate,
       }}
     >
-    <div className="h-screen w-screen overflow-hidden ap-canvas flex flex-col font-sans antialiased selection:bg-[var(--ap-primary)] selection:text-white transition-colors duration-150">
+    <div className="h-dvh w-full overflow-hidden ap-canvas flex flex-col font-sans antialiased selection:bg-[var(--ap-primary)] selection:text-white transition-colors duration-150">
       {/* Standardized Global Enterprise Header */}
       <Header
         currentUser={currentUser}
@@ -1155,6 +1155,8 @@ export default function App() {
                   selectedCompanyId={selectedCompanyId}
                   sites={sites}
                   selectedSiteId={selectedSiteId}
+                  employees={employees}
+                  categories={categories}
                   onSelectSite={setSelectedSiteId}
                   asOfDate={asOfDate}
                   criticalAlertsCount={criticalAlertsCount}
@@ -1415,6 +1417,7 @@ export default function App() {
             classes={classes}
             selectedCompanyId={selectedCompanyId}
             initialCatalogItem={catalogPreset}
+            domain={activeWorkspace === 'itam' ? 'ITAM' : activeWorkspace === 'eam' ? 'EAM' : 'ALL'}
           />
         )}
 
@@ -1432,6 +1435,7 @@ export default function App() {
             sites={sites}
             employees={employees}
             vendors={vendors}
+            domain={activeWorkspace === 'itam' ? 'ITAM' : activeWorkspace === 'eam' ? 'EAM' : 'ALL'}
           />
         )}
 
@@ -1467,6 +1471,7 @@ export default function App() {
             categories={categories}
             classes={classes}
             selectedCompanyId={selectedCompanyId}
+            domain={activeWorkspace === 'itam' ? 'ITAM' : activeWorkspace === 'eam' ? 'EAM' : 'ALL'}
           />
         )}
 
@@ -1527,7 +1532,14 @@ export default function App() {
               }
             }}
             asset={activeDisposalAsset}
-            availableAssets={assets}
+            availableAssets={
+              activeWorkspace === 'itam'
+                ? assets.filter((a) => (a.asset_domain || 'ITAM') === 'ITAM')
+                : activeWorkspace === 'eam'
+                ? assets.filter((a) => a.asset_domain === 'EAM')
+                : assets
+            }
+            domain={activeWorkspace === 'itam' ? 'ITAM' : activeWorkspace === 'eam' ? 'EAM' : 'ALL'}
             currentUser={currentUser}
           />
         )}

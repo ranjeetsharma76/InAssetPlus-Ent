@@ -530,17 +530,23 @@ export async function createCmdbRelationship(
   }
 
   return db.withTransaction(async (tx) => {
-    const source = await tx.queryOne<{ id: number; asset_number: string; name: string }>(
-      `SELECT id, asset_number, name FROM assets WHERE id = ? AND company_id = ?`,
+    const source = await tx.queryOne<{ id: number; asset_number: string; name: string; asset_domain?: string }>(
+      `SELECT id, asset_number, name, asset_domain FROM assets WHERE id = ? AND company_id = ?`,
       [sourceAssetId, companyId]
     );
-    const target = await tx.queryOne<{ id: number; asset_number: string; name: string }>(
-      `SELECT id, asset_number, name FROM assets WHERE id = ? AND company_id = ?`,
+    const target = await tx.queryOne<{ id: number; asset_number: string; name: string; asset_domain?: string }>(
+      `SELECT id, asset_number, name, asset_domain FROM assets WHERE id = ? AND company_id = ?`,
       [targetAssetId, companyId]
     );
 
     if (!source || !target) {
       throw new HttpError(404, 'Both source and target assets must exist within the selected company.');
+    }
+    if (
+      String(source.asset_domain || 'ITAM').toUpperCase() !== 'ITAM' ||
+      String(target.asset_domain || 'ITAM').toUpperCase() !== 'ITAM'
+    ) {
+      throw new HttpError(400, 'ITAM CMDB dependency relationships can only link ITAM assets.');
     }
 
     const existing = await tx.queryOne<{ id: number }>(

@@ -129,12 +129,15 @@ export async function createPmSchedule(
   }
 
   return db.withTransaction(async (tx) => {
-    const asset = await tx.queryOne<{ id: number; asset_number: string; name: string }>(
-      `SELECT id, asset_number, name FROM assets WHERE id = ? AND company_id = ?`,
+    const asset = await tx.queryOne<{ id: number; asset_number: string; name: string; asset_domain?: string }>(
+      `SELECT id, asset_number, name, asset_domain FROM assets WHERE id = ? AND company_id = ?`,
       [assetId, companyId]
     );
     if (!asset) {
       throw new HttpError(404, 'Equipment asset not found in this company.');
+    }
+    if (String(asset.asset_domain || 'ITAM').toUpperCase() !== 'EAM') {
+      throw new HttpError(400, 'PM schedules can only be created for EAM industrial/facility assets.');
     }
 
     const profile = await tx.queryOne<{ current_meter_reading: number }>(
@@ -1178,7 +1181,7 @@ export async function initiateRecallCampaign(
   return db.withTransaction(async (tx) => {
     const queryParams: Array<string | number> = [companyId, manufacturer];
     let sql = `SELECT id, asset_number, name, model, serial_number FROM assets
-               WHERE company_id = ? AND LOWER(manufacturer) = LOWER(?) AND status != 'DISPOSED'`;
+               WHERE company_id = ? AND asset_domain = 'EAM' AND LOWER(manufacturer) = LOWER(?) AND status != 'DISPOSED'`;
     if (params.model && String(params.model).trim()) {
       sql += ` AND LOWER(model) = LOWER(?)`;
       queryParams.push(String(params.model).trim());

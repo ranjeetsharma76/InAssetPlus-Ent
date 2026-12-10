@@ -25,6 +25,7 @@ import {
   Download,
 } from 'lucide-react';
 import { exportToCsv } from '../lib/exportService.ts';
+import { isCategoryAllowedInDomain } from '../../shared/assetDomainPolicy.ts';
 
 interface AssetCatalogViewProps {
   currentUser: User | null;
@@ -144,8 +145,11 @@ export const AssetCatalogView: React.FC<AssetCatalogViewProps> = ({
   const loadCatalog = async () => {
     try {
       setLoading(true);
-      const companyParam = selectedCompanyId ? `?company_id=${selectedCompanyId}` : '';
-      const res = await fetchJson<{ items: AssetCatalogItem[] }>(`/api/catalog${companyParam}`);
+      const params = new URLSearchParams();
+      if (selectedCompanyId) params.set('company_id', String(selectedCompanyId));
+      if (domain === 'ITAM' || domain === 'EAM') params.set('asset_domain', domain);
+      const qs = params.toString() ? `?${params.toString()}` : '';
+      const res = await fetchJson<{ items: AssetCatalogItem[] }>(`/api/catalog${qs}`);
       setCatalogItems(res.items || []);
     } catch (err) {
       console.error('Failed to load catalog items', err);
@@ -156,7 +160,7 @@ export const AssetCatalogView: React.FC<AssetCatalogViewProps> = ({
 
   useEffect(() => {
     loadCatalog();
-  }, [selectedCompanyId]);
+  }, [selectedCompanyId, domain]);
 
   useEffect(() => {
     setSelectedCategory('ALL');
@@ -320,7 +324,9 @@ export const AssetCatalogView: React.FC<AssetCatalogViewProps> = ({
           >
             All Categories ({domainItems.length})
           </button>
-          {categories.map((cat) => {
+          {categories
+            .filter((cat) => domain === 'ALL' || isCategoryAllowedInDomain(cat, domain))
+            .map((cat) => {
             const count = domainItems.filter((i) => i.category_id === cat.id).length;
             if (count === 0 && selectedCategory !== cat.id) return null;
             return (
@@ -542,6 +548,7 @@ export const AssetCatalogView: React.FC<AssetCatalogViewProps> = ({
           classes={classes}
           vendors={vendors}
           companyId={selectedCompanyId || companies[0]?.id || 1}
+          domain={domain}
           onSaved={loadCatalog}
         />
       )}

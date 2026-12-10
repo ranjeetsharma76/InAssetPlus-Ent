@@ -76,7 +76,8 @@ export const VerificationAnalyticsCharts: React.FC<VerificationAnalyticsChartsPr
       const aid = Number(d.asset_id);
       if (!aid) continue;
       const asset = assetMap.get(aid);
-      const cat = asset?.category_name || 'Unclassified';
+      if (!asset) continue;
+      const cat = asset.category_name || 'Unclassified';
       const entry = openDiscAssetsByCat.get(cat) || {
         assetIds: new Set<number>(),
         openTickets: 0,

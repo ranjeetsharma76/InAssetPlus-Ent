@@ -32,6 +32,7 @@ import { appConfirm } from '../components/ui/FeedbackProvider.tsx';
 import { VerificationGovernancePanel } from '../components/verification/VerificationGovernancePanel.tsx';
 import { VerificationAnalyticsCharts } from '../components/verification/VerificationAnalyticsCharts.tsx';
 import { StatutoryRuleTrigger } from '../components/help/StatutoryRuleTrigger.tsx';
+import { isCategoryAllowedInDomain } from '../../shared/assetDomainPolicy.ts';
 
 type VerificationSubTab = 'campaigns' | 'scanner' | 'discrepancies' | 'policies' | 'governance';
 
@@ -129,7 +130,7 @@ export const PhysicalVerificationView: React.FC<PhysicalVerificationViewProps> =
       const [campsRes, discRes, polsRes, sitesRes, catsRes] = await Promise.all([
         fetchJson<VerificationCampaign[]>(`/api/verification/campaigns${domainQs}`),
         fetchJson<VerificationDiscrepancy[]>(`/api/verification/discrepancies${domainQs}`),
-        fetchJson<VerificationPolicy[]>(`/api/verification/policies${companyQs}`),
+        fetchJson<VerificationPolicy[]>(`/api/verification/policies${domainQs}`),
         fetchJson<Site[]>(`/api/master/sites${companyQs}`).catch(() => []),
         fetchJson<AssetCategory[]>('/api/master/categories').catch(() => []),
       ]);
@@ -162,26 +163,31 @@ export const PhysicalVerificationView: React.FC<PhysicalVerificationViewProps> =
   // Load campaign assets when campaign changes
   useEffect(() => {
     if (selectedCampaign) {
-      fetchJson<VerificationCampaignAsset[]>(`/api/verification/campaigns/${selectedCampaign.id}/assets`)
+      const qs = domain === 'ITAM' || domain === 'EAM' ? `?asset_domain=${domain}` : '';
+      fetchJson<VerificationCampaignAsset[]>(`/api/verification/campaigns/${selectedCampaign.id}/assets${qs}`)
         .then((res) => setCampaignAssets(res || []))
         .catch(console.error);
     } else {
       setCampaignAssets([]);
     }
-  }, [selectedCampaign]);
+  }, [selectedCampaign, domain]);
 
   useEffect(() => {
     setCampaignDomain(domain);
   }, [domain]);
 
   const effectiveTargetCompanyId = selectedCompanyId || currentUser?.company_id || 1;
+  const domainScopedAssets = useMemo(
+    () => (domain === 'ALL' ? assets : assets.filter((a) => (a.asset_domain || 'ITAM') === domain)),
+    [assets, domain]
+  );
   const companySites = useMemo(
     () => sites.filter((s) => Number(s.company_id) === Number(effectiveTargetCompanyId)),
     [sites, effectiveTargetCompanyId]
   );
 
   const previewScopedAssets = useMemo(() => {
-    return assets.filter((a) => {
+    return domainScopedAssets.filter((a) => {
       if (a.status === 'DISPOSED') return false;
       if (Number(a.company_id) !== Number(effectiveTargetCompanyId)) return false;
       if (campaignScopeMode === 'SINGLE_SITE') {
@@ -193,7 +199,7 @@ export const PhysicalVerificationView: React.FC<PhysicalVerificationViewProps> =
       if (campaignDomain !== 'ALL' && (a.asset_domain || 'ITAM') !== campaignDomain) return false;
       return true;
     });
-  }, [assets, effectiveTargetCompanyId, campaignScopeMode, campaignSiteId, campaignMultiSiteIds, campaignCatId, campaignDomain]);
+  }, [domainScopedAssets, effectiveTargetCompanyId, campaignScopeMode, campaignSiteId, campaignMultiSiteIds, campaignCatId, campaignDomain]);
 
   // Create Campaign
   const handleCreateCampaign = async (e: React.FormEvent) => {
@@ -279,7 +285,7 @@ export const PhysicalVerificationView: React.FC<PhysicalVerificationViewProps> =
       setScannedAsset(null);
       return;
     }
-    const found = assets.find(
+    const found = domainScopedAssets.find(
       (a) =>
         a.asset_number.toLowerCase() === q ||
         (a.asset_tag && a.asset_tag.toLowerCase() === q) ||
@@ -605,7 +611,7 @@ export const PhysicalVerificationView: React.FC<PhysicalVerificationViewProps> =
           currentUser?.role_code !== 'Viewer' ? (
             <button
               onClick={() => {
-                const found = assets.find((a) => a.id === item.asset_id);
+                const found = domainScopedAssets.find((a) => a.id === item.asset_id);
                 if (found) {
                   setScannedAsset(found);
                   setActiveSubTab('scanner');
@@ -902,7 +908,7 @@ export const PhysicalVerificationView: React.FC<PhysicalVerificationViewProps> =
           <VerificationAnalyticsCharts
             campaigns={campaigns}
             discrepancies={discrepancies}
-            assets={assets}
+            assets={domainScopedAssets}
             onSelectCampaign={(camp) => setSelectedCampaign(camp)}
           />
           {/* Campaigns Grid */}
@@ -1365,7 +1371,8 @@ export const PhysicalVerificationView: React.FC<PhysicalVerificationViewProps> =
           selectedCompanyId={selectedCompanyId}
           campaigns={campaigns}
           selectedCampaign={selectedCampaign}
-          assets={assets}
+          assets={domainScopedAssets}
+          domain={domain}
           canMutate={currentUser?.role_code !== 'Viewer'}
           onCampaignChanged={loadData}
         />
@@ -1501,11 +1508,14 @@ export const PhysicalVerificationView: React.FC<PhysicalVerificationViewProps> =
                 {/* Domain, Category & Policy Refinement */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">Asset Domain</label>
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                      Asset Domain {domain !== 'ALL' ? `(${domain} Locked)` : ''}
+                    </label>
                     <select
                       value={campaignDomain}
+                      disabled={domain !== 'ALL'}
                       onChange={(e) => setCampaignDomain(e.target.value as 'ALL' | 'ITAM' | 'EAM')}
-                      className="w-full p-1.5 border border-slate-300 dark:border-slate-700 rounded-lg text-xs bg-white dark:bg-slate-900"
+                      className="w-full p-1.5 border border-slate-300 dark:border-slate-700 rounded-lg text-xs bg-white dark:bg-slate-900 disabled:opacity-70"
                     >
                       <option value="ALL">All Domains (ITAM + EAM)</option>
                       <option value="ITAM">ITAM Only (IT Assets)</option>
@@ -1520,11 +1530,16 @@ export const PhysicalVerificationView: React.FC<PhysicalVerificationViewProps> =
                       className="w-full p-1.5 border border-slate-300 dark:border-slate-700 rounded-lg text-xs bg-white dark:bg-slate-900"
                     >
                       <option value="">All Asset Categories</option>
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
+                      {categories
+                        .filter((c) => {
+                          const targetDomain = campaignDomain !== 'ALL' ? campaignDomain : domain;
+                          return targetDomain === 'ALL' || isCategoryAllowedInDomain(c, targetDomain);
+                        })
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
                     </select>
                   </div>
                   <div>

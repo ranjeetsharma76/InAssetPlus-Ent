@@ -194,6 +194,21 @@ export function InAssetDataGrid<T extends Record<string, any>>({
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
+  // Disable horizontal sticky column pinning on narrow mobile screens (<768px) so all columns scroll freely
+  const [isTabletOrDesktop, setIsTabletOrDesktop] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
+    return window.matchMedia('(min-width: 768px)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const sync = () => setIsTabletOrDesktop(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
   // Re-sync preferences if userId/moduleKey or column schema changes
   const columnIdsSignature = useMemo(() => columns.map((c) => c.id).join('|'), [columns]);
 
@@ -550,8 +565,11 @@ export function InAssetDataGrid<T extends Record<string, any>>({
     return [...pinnedCols, ...regularCols];
   }, [columnOrder, visibleColumnIds, pinnedColumnIds, columns]);
 
-  // Compute sticky left offsets for pinned columns
+  // Compute sticky left offsets for pinned columns (active at >=768px tablet/desktop)
   const stickyMeta = useMemo(() => {
+    if (!isTabletOrDesktop) {
+      return { leftOffsets: {} as Record<string, number>, lastPinnedId: null as string | null };
+    }
     const pinnedSet = new Set(pinnedColumnIds);
     const leftOffsets: Record<string, number> = {};
     let runningLeft = selectable ? 40 : 0;
@@ -567,7 +585,7 @@ export function InAssetDataGrid<T extends Record<string, any>>({
     });
 
     return { leftOffsets, lastPinnedId };
-  }, [activeColumns, pinnedColumnIds, columnWidths, selectable]);
+  }, [isTabletOrDesktop, activeColumns, pinnedColumnIds, columnWidths, selectable]);
 
   // 7. Data Filtering, Search & Sorting via pure gridEngine
   const processedData = useMemo(() => {
@@ -666,9 +684,9 @@ export function InAssetDataGrid<T extends Record<string, any>>({
   return (
     <div className="ap-surface rounded-lg border overflow-hidden flex flex-col">
       {/* 1. Enterprise Toolbar */}
-      <div className="px-3.5 py-2.5 ap-surface-subtle border-b ap-divider flex items-center justify-between gap-2.5 flex-wrap">
+      <div className="px-3 sm:px-3.5 py-2.5 ap-surface-subtle border-b ap-divider flex items-center justify-between gap-2.5 flex-wrap">
         {/* Left: Quick Search Box */}
-        <div className="relative min-w-[210px] sm:min-w-[270px] flex-1 max-w-md">
+        <div className="relative w-full sm:w-auto sm:min-w-[240px] flex-1 max-w-md min-w-0">
           <Search className="w-3.5 h-3.5 ap-text-subtle absolute left-2.5 top-2.5 pointer-events-none" />
           <input
             type="text"
@@ -732,7 +750,7 @@ export function InAssetDataGrid<T extends Record<string, any>>({
               </button>
 
               {isViewsPopoverOpen && (
-                <div className="absolute right-0 top-full mt-1.5 z-50 w-72 sm:w-80 ap-surface-elevated rounded-lg shadow-xl border p-3 text-left">
+                <div className="absolute right-0 top-full mt-1.5 z-50 w-72 sm:w-80 max-w-[calc(100vw-2rem)] ap-surface-elevated rounded-lg shadow-xl border p-3 text-left">
                   <div className="flex items-center justify-between pb-2 mb-2 border-b ap-divider">
                     <span className="text-xs font-semibold ap-text flex items-center gap-1.5">
                       <Bookmark className="w-3.5 h-3.5" style={{ color: 'var(--ap-primary)' }} />
@@ -931,7 +949,7 @@ export function InAssetDataGrid<T extends Record<string, any>>({
 
               {/* Unified Common Filter Popover */}
               {isFilterPanelOpen && (
-                <div className="absolute right-0 top-full mt-1.5 z-50 w-80 sm:w-96 ap-surface-elevated rounded-lg shadow-xl border p-3.5 text-left">
+                <div className="absolute right-0 top-full mt-1.5 z-50 w-80 sm:w-96 max-w-[calc(100vw-2rem)] ap-surface-elevated rounded-lg shadow-xl border p-3.5 text-left">
                   <div className="flex items-center justify-between border-b ap-divider pb-2.5 mb-3">
                     <span className="font-semibold text-xs ap-text flex items-center gap-1.5">
                       <Filter className="w-3.5 h-3.5" style={{ color: 'var(--ap-primary)' }} />
@@ -1335,15 +1353,17 @@ export function InAssetDataGrid<T extends Record<string, any>>({
       )}
 
       {/* 2. Responsive Table Container */}
-      <div className="overflow-x-auto w-full min-h-[220px] relative">
+      <div className="overflow-x-auto ap-scroll-x w-full min-h-[220px] relative">
         <table className="w-full text-left border-collapse text-xs">
           <thead className="sticky top-0 z-20 select-none">
             <tr>
               {selectable && (
                 <th
                   scope="col"
-                  style={{ left: 0, width: '40px', minWidth: '40px' }}
-                  className="ap-table-head py-2 px-3 text-center sticky z-30 border-b ap-divider"
+                  style={isTabletOrDesktop ? { left: 0, width: '40px', minWidth: '40px' } : { width: '40px', minWidth: '40px' }}
+                  className={`ap-table-head py-2 px-3 text-center border-b ap-divider ${
+                    isTabletOrDesktop ? 'sticky z-30' : ''
+                  }`}
                 >
                   <input
                     type="checkbox"
@@ -1533,12 +1553,12 @@ export function InAssetDataGrid<T extends Record<string, any>>({
                       <td
                         onClick={(e) => e.stopPropagation()}
                         style={{
-                          left: 0,
+                          left: isTabletOrDesktop ? 0 : undefined,
                           backgroundColor: isSelected
                             ? 'var(--ap-primary-soft)'
                             : 'var(--ap-surface)',
                         }}
-                        className="px-3 py-2 text-center sticky z-10"
+                        className={`px-3 py-2 text-center ${isTabletOrDesktop ? 'sticky z-10' : ''}`}
                       >
                         <input
                           type="checkbox"
@@ -1608,9 +1628,9 @@ export function InAssetDataGrid<T extends Record<string, any>>({
             of <strong className="ap-text">{totalRows}</strong>
           </span>
 
-          <div className="h-3.5 w-px bg-[var(--ap-border)] hidden sm:block" />
+          <div className="h-3.5 w-px bg-[var(--ap-border)]" />
 
-          <div className="hidden sm:flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5">
             <label htmlFor={`${moduleKey}-page-size`} className="ap-text-subtle">
               Rows:
             </label>

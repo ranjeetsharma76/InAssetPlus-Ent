@@ -358,14 +358,14 @@ export const ContractDetailDrawer: React.FC<ContractDetailDrawerProps> = ({
         )}
 
         {/* Drawer Tabs */}
-        <div className="flex items-center gap-1 px-6 pt-3 border-b border-slate-200 dark:border-slate-800 text-xs">
+        <div className="flex items-center gap-1 px-6 pt-3 border-b border-slate-200 dark:border-slate-800 text-xs overflow-x-auto">
           <button
             type="button"
             onClick={() => setActiveTab('schedule')}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 border-b-2 font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-t-lg border-b-2 font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'schedule'
-                ? 'border-blue-600 text-blue-700 dark:text-blue-400'
-                : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
+                : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
             }`}
           >
             <CalendarClock className="w-3.5 h-3.5" />
@@ -374,10 +374,10 @@ export const ContractDetailDrawer: React.FC<ContractDetailDrawerProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('assets')}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 border-b-2 font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-t-lg border-b-2 font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'assets'
-                ? 'border-blue-600 text-blue-700 dark:text-blue-400'
-                : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
+                : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
             }`}
           >
             <Link2 className="w-3.5 h-3.5" />
@@ -386,10 +386,10 @@ export const ContractDetailDrawer: React.FC<ContractDetailDrawerProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('renew')}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 border-b-2 font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-t-lg border-b-2 font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'renew'
-                ? 'border-blue-600 text-blue-700 dark:text-blue-400'
-                : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
+                : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
             }`}
           >
             <RefreshCw className="w-3.5 h-3.5" />

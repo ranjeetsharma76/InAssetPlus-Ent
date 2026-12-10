@@ -595,10 +595,10 @@ export const AssetDetailView: React.FC<AssetDetailViewProps> = ({
 
       {/* 2. Asset 360 Identity & Valuation Header (Single-Elevation Enterprise Surface) */}
       <section className="ap-surface rounded-lg border p-4 sm:p-5">
-        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-5">
+        <div className="flex flex-col xl:flex-row xl:items-stretch xl:justify-between gap-5">
           {/* Left: Asset Identity & Operational Context */}
-          <div className="xl:w-[56%] min-w-0 space-y-2.5">
-            <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div className="xl:w-[56%] min-w-0 flex flex-col justify-between gap-2.5">
+            <div className="space-y-2">
               <div className="min-w-0">
                 <h1 className="text-lg sm:text-xl font-bold ap-text tracking-tight leading-snug truncate">
                   {asset.name}
@@ -616,8 +616,6 @@ export const AssetDetailView: React.FC<AssetDetailViewProps> = ({
                       <span className="font-mono tabular-nums">Tag {asset.asset_tag}</span>
                     </>
                   )}
-                  <span className="ap-text-subtle">·</span>
-                  <span className="font-mono font-semibold">{asset.asset_domain || 'ITAM'}</span>
                   {asset.category_name && (
                     <>
                       <span className="ap-text-subtle">·</span>
@@ -627,21 +625,12 @@ export const AssetDetailView: React.FC<AssetDetailViewProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-                <EnterpriseStatusIndicator tone={statusMeta.tone} label={statusMeta.label} />
-                <EnterpriseStatusIndicator
-                  tone={conditionMeta.tone}
-                  label={`Condition: ${conditionMeta.label}`}
-                  showIcon={false}
-                />
-              </div>
+              {asset.description && (
+                <p className="text-xs ap-text-muted leading-relaxed max-w-2xl line-clamp-2">
+                  {asset.description}
+                </p>
+              )}
             </div>
-
-            {asset.description && (
-              <p className="text-xs ap-text-muted leading-relaxed max-w-2xl line-clamp-2">
-                {asset.description}
-              </p>
-            )}
 
             {/* Custodian, Department & Site Metadata Line */}
             <div className="flex items-center gap-3 pt-1 flex-wrap text-xs">
@@ -786,8 +775,18 @@ export const AssetDetailView: React.FC<AssetDetailViewProps> = ({
           <EnterpriseSurface
             title="Technical & Identity Specifications"
             subtitle="Canonical asset master attributes across ITAM and EAM"
+            subtitleActions={
+              <>
+                <EnterpriseStatusIndicator tone={statusMeta.tone} label={statusMeta.label} />
+                <EnterpriseStatusIndicator
+                  tone={conditionMeta.tone}
+                  label={`Condition: ${conditionMeta.label}`}
+                  showIcon={false}
+                />
+              </>
+            }
           >
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
               <SpecRow label="Manufacturer" value={asset.manufacturer || '—'} />
               <SpecRow label="Model" value={asset.model || '—'} />
               <SpecRow label="Serial Number" value={asset.serial_number || '—'} mono />
@@ -836,7 +835,7 @@ export const AssetDetailView: React.FC<AssetDetailViewProps> = ({
               ) : undefined
             }
           >
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
               <SpecRow label="Operating Company" value={asset.company_name || '—'} />
               <SpecRow label="Primary Site / Plant" value={asset.site_name || '—'} />
               <SpecRow label="Department" value={asset.department_name || '—'} />
@@ -845,14 +844,14 @@ export const AssetDetailView: React.FC<AssetDetailViewProps> = ({
                 value={asset.assigned_employee_name || 'Unassigned (In Inventory)'}
                 highlight={Boolean(asset.assigned_employee_name)}
               />
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <SpecRow
                   label="Sub-location / Room / Desk"
                   value={asset.current_location_text || 'Standard Premises'}
                 />
               </div>
               {previousCustodians.length > 0 && (
-                <div className="col-span-2 pt-2 border-t ap-divider">
+                <div className="sm:col-span-2 pt-2 border-t ap-divider">
                   <dt className="text-[11px] font-medium ap-text-subtle">Previous Custodians</dt>
                   <dd className="text-xs ap-text-muted mt-0.5">
                     {previousCustodians.join(' · ')}
@@ -969,7 +968,7 @@ export const AssetDetailView: React.FC<AssetDetailViewProps> = ({
             title="Acquisition & Commercial Reference"
             subtitle="Procurement linkage, capitalization dates, and valuation basis"
           >
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
               <SpecRow
                 label="Purchase Order Number"
                 value={asset.purchase_order_number || '—'}

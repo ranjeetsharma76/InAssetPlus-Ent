@@ -1165,6 +1165,7 @@ export async function generateEnterpriseDemoData(
       { code: 'CAT-OFFICE', name: 'Metrology, Lab Instruments & AV Suites', buyback: 0, tax: 'ITB-15' },
       { code: 'CAT-VEHICLE', name: 'Plant Logistics & Corporate Vehicles', buyback: 0, tax: 'ITB-30' },
       { code: 'CAT-BLDG', name: 'Tooling Fixtures & Plant Infrastructure', buyback: 0, tax: 'ITB-10B' },
+      { code: 'CAT-PERIPH', name: 'IT Peripherals, Plotters & Conferencing AV', buyback: 0, tax: 'ITB-15' },
     ];
     const catIds = new Map<string, number>();
     for (const cat of categoryDefs) {
@@ -1214,7 +1215,7 @@ export async function generateEnterpriseDemoData(
       { code: 'CLS-EAM-EHS-10Y', name: 'Fire Suppression & Plant Safety Systems (10Y SLM)', life: 120, res: '5.00', method: 'SLM', cat: 'CAT-SAFETY' },
       { code: 'CLS-GEN-ESD-10Y', name: 'Shopfloor ESD Benches & Pallet Racking (10Y SLM)', life: 120, res: '5.00', method: 'SLM', cat: 'CAT-FURN' },
       { code: 'CLS-BLR-FURN-10Y', name: 'ITC Ergonomic Workstations & Pods (10Y SLM)', life: 120, res: '5.00', method: 'SLM', cat: 'CAT-FURN' },
-      { code: 'CLS-GEN-AV-5Y', name: 'Conference AV, Plotters & Office Equipment (5Y SLM)', life: 60, res: '5.00', method: 'SLM', cat: 'CAT-OFFICE' },
+      { code: 'CLS-GEN-AV-5Y', name: 'Conference AV, Plotters & Office Equipment (5Y SLM)', life: 60, res: '5.00', method: 'SLM', cat: 'CAT-PERIPH' },
       { code: 'CLS-GEN-MET-10Y', name: 'CMM Metrology, Lab & Validation Benches (10Y WDV)', life: 120, res: '5.00', method: 'WDV', cat: 'CAT-OFFICE' },
       { code: 'CLS-GEN-VEH-8Y', name: 'Plant Logistics & Corporate EV Fleet (8Y WDV)', life: 96, res: '5.00', method: 'WDV', cat: 'CAT-VEHICLE' },
       { code: 'CLS-GEN-TOOL-15Y', name: 'Progressive Tooling, Fixtures & Plant Bays (15Y SLM)', life: 180, res: '5.00', method: 'SLM', cat: 'CAT-BLDG' },
@@ -1556,16 +1557,16 @@ export async function generateEnterpriseDemoData(
       { name: 'Plant Safety Training & Quality War-Room AV Suite', cat: 'CAT-OFFICE', cls: 'CLS-GEN-AV-5Y', mfr: 'AV Systems (Demo)', model: 'ConfPro-4K', cost: 215000, sub: 'EQUIPMENT' },
     ];
 
-    // Bengaluru ITC General Fixed Assets (110) — Lab validation benches, electronics oscilloscopes, ergonomic office, AV, EV pool
+    // Bengaluru ITC General Fixed Assets (110) — ServiceNow-aligned ITAM peripherals vs. EAM facilities/lab/fleet
     const generalBlrSpecs = [
-      { name: 'Ergonomic Height-Adjustable Engineering Workstation Desk', cat: 'CAT-FURN', cls: 'CLS-BLR-FURN-10Y', mfr: 'ESD Furniture India', model: 'Optima-Ergo-160', cost: 52000, sub: 'FURNITURE' },
-      { name: 'Electronics & Motor Control Oscilloscope Test Bench', cat: 'CAT-OFFICE', cls: 'CLS-GEN-MET-10Y', mfr: 'Precision Lab Rigs', model: 'ScopeBench-4Ch', cost: 385000, sub: 'EQUIPMENT' },
-      { name: 'Prototype Latch Tear-Down & Force Measurement Bench', cat: 'CAT-OFFICE', cls: 'CLS-GEN-MET-10Y', mfr: 'Precision Lab Rigs', model: 'ForceLab-500N', cost: 445000, sub: 'EQUIPMENT' },
-      { name: 'Acoustic Engineering Collaboration Pod', cat: 'CAT-FURN', cls: 'CLS-BLR-FURN-10Y', mfr: 'ESD Furniture India', model: 'AcousticPod-Q2', cost: 410000, sub: 'FURNITURE' },
-      { name: 'Boardroom Video Conferencing & Interactive Display', cat: 'CAT-OFFICE', cls: 'CLS-GEN-AV-5Y', mfr: 'Poly Studio (Demo)', model: 'Studio X70', cost: 295000, sub: 'EQUIPMENT' },
-      { name: 'ITC Biometric Access Control & Visitor Turnstile', cat: 'CAT-OFFICE', cls: 'CLS-GEN-AV-5Y', mfr: 'AccessSec (Demo)', model: 'AeroGate-N1', cost: 225000, sub: 'FACILITY' },
-      { name: 'Large-Format Engineering CAD Plotter & MFP Printer', cat: 'CAT-OFFICE', cls: 'CLS-GEN-AV-5Y', mfr: 'PlotterPro (Demo)', model: 'DesignJet-A0', cost: 360000, sub: 'EQUIPMENT' },
-      { name: 'Executive & Engineering Pool EV Sedan', cat: 'CAT-VEHICLE', cls: 'CLS-GEN-VEH-8Y', mfr: 'EV Mobility (Demo)', model: 'EV-Pool-LR', cost: 1790000, sub: 'VEHICLE' },
+      { name: 'Ergonomic Height-Adjustable Engineering Workstation Desk', cat: 'CAT-FURN', cls: 'CLS-BLR-FURN-10Y', mfr: 'ESD Furniture India', model: 'Optima-Ergo-160', cost: 52000, sub: 'FURNITURE', dom: 'EAM' as const },
+      { name: 'Electronics & Motor Control Oscilloscope Test Bench', cat: 'CAT-OFFICE', cls: 'CLS-GEN-MET-10Y', mfr: 'Precision Lab Rigs', model: 'ScopeBench-4Ch', cost: 385000, sub: 'EQUIPMENT', dom: 'EAM' as const },
+      { name: 'Prototype Latch Tear-Down & Force Measurement Bench', cat: 'CAT-OFFICE', cls: 'CLS-GEN-MET-10Y', mfr: 'Precision Lab Rigs', model: 'ForceLab-500N', cost: 445000, sub: 'EQUIPMENT', dom: 'EAM' as const },
+      { name: 'Acoustic Engineering Collaboration Pod', cat: 'CAT-FURN', cls: 'CLS-BLR-FURN-10Y', mfr: 'ESD Furniture India', model: 'AcousticPod-Q2', cost: 410000, sub: 'FURNITURE', dom: 'EAM' as const },
+      { name: 'Boardroom Video Conferencing & Interactive Display', cat: 'CAT-PERIPH', cls: 'CLS-GEN-AV-5Y', mfr: 'Poly Studio (Demo)', model: 'Studio X70', cost: 295000, sub: 'EQUIPMENT', dom: 'ITAM' as const },
+      { name: 'ITC Biometric Access Control & Visitor Turnstile', cat: 'CAT-OFFICE', cls: 'CLS-GEN-AV-5Y', mfr: 'AccessSec (Demo)', model: 'AeroGate-N1', cost: 225000, sub: 'FACILITY', dom: 'EAM' as const },
+      { name: 'Large-Format Engineering CAD Plotter & MFP Printer', cat: 'CAT-PERIPH', cls: 'CLS-GEN-AV-5Y', mfr: 'PlotterPro (Demo)', model: 'DesignJet-A0', cost: 360000, sub: 'EQUIPMENT', dom: 'ITAM' as const },
+      { name: 'Executive & Engineering Pool EV Sedan', cat: 'CAT-VEHICLE', cls: 'CLS-GEN-VEH-8Y', mfr: 'EV Mobility (Demo)', model: 'EV-Pool-LR', cost: 1790000, sub: 'VEHICLE', dom: 'EAM' as const },
     ];
 
     // Pune Shopfloor & Plant IT Assets (45)
@@ -1643,10 +1644,10 @@ export async function generateEnterpriseDemoData(
         siteCode = isPun ? 'PUN-MFG-01' : 'BLR-ITC';
         localSeq = isPun ? i + 1 : i - 350 + 1;
         prefix = isPun ? 'INT-PUN-GEN' : 'INT-BLR-GEN';
-        domain = isPun ? 'EAM' : 'ITAM';
         const spec = isPun
           ? generalPunSpecs[i % generalPunSpecs.length]
           : generalBlrSpecs[(i - 350) % generalBlrSpecs.length];
+        domain = isPun ? 'EAM' : (spec as { dom?: 'ITAM' | 'EAM' }).dom || 'EAM';
         subType = spec.sub;
         name = `${spec.name} #${pad(localSeq, 3)}`;
         catCode = spec.cat;

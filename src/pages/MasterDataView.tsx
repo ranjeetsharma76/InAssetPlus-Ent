@@ -43,6 +43,7 @@ import { exportToCsv } from '../lib/exportService.ts';
 import { InAssetDataGrid, ExtendedColumnDefinition } from '../components/grid/InAssetDataGrid.tsx';
 import { EmployeeDetailModal } from '../components/EmployeeDetailModal.tsx';
 import { appToast } from '../components/ui/FeedbackProvider.tsx';
+import { TenantBrandLogo } from '../components/ui/EnterprisePrimitives.tsx';
 import { MasterStoreroomsTab } from '../components/masterdata/MasterStoreroomsTab.tsx';
 import { MasterCsvImportModal, ImportEntityType } from '../components/masterdata/MasterCsvImportModal.tsx';
 import { CompanyMasterModal } from '../components/masterdata/CompanyMasterModal.tsx';
@@ -685,15 +686,14 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
         accessor: (c) => `${c.name} ${c.industry || ''}`,
         cell: (c) => (
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 flex items-center justify-center shrink-0 shadow-2xs">
+            <div className="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 flex items-center justify-center shrink-0 shadow-2xs overflow-hidden">
               {c.logo_url ? (
-                <img
+                <TenantBrandLogo
                   src={c.logo_url}
                   alt={c.name}
-                  className="w-full h-full object-contain"
-                  onError={(e) => {
-                    (e.target as HTMLElement).style.display = 'none';
-                  }}
+                  surface="light"
+                  className="w-full h-full"
+                  imgClassName="w-full h-full object-contain"
                 />
               ) : (
                 <Building2 className="w-4 h-4 text-indigo-500" />

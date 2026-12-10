@@ -446,7 +446,11 @@ export function registerDisposalBuybackRoutes(app: Express) {
     const activeDb = getActiveDb();
     const currentUser: AuthenticatedUser = (req as any).user;
     const allowOverrideAudit = canViewBuybackOverrideAudit(currentUser);
-    const { company_id, financial_book_id } = req.query;
+    const { company_id, financial_book_id, asset_domain } = req.query;
+    const domainFilter =
+      typeof asset_domain === 'string' && (asset_domain.toUpperCase() === 'ITAM' || asset_domain.toUpperCase() === 'EAM')
+        ? asset_domain.toUpperCase()
+        : null;
     const scopedCompanyId = resolveTenantCompanyId(currentUser, company_id, false);
     let selectedBook: any = null;
     if (financial_book_id !== undefined && String(financial_book_id).trim() !== '') {
@@ -500,6 +504,10 @@ export function registerDisposalBuybackRoutes(app: Express) {
     if (scopedCompanyId !== null) {
       query += ' AND d.company_id = ?';
       params.push(scopedCompanyId);
+    }
+    if (domainFilter) {
+      query += " AND COALESCE(a.asset_domain, 'ITAM') = ?";
+      params.push(domainFilter);
     }
     query += ' ORDER BY d.id DESC';
     const rows = await activeDb.queryAll<any>(query, params);
@@ -860,6 +868,12 @@ export function registerDisposalBuybackRoutes(app: Express) {
         let evalBracketLabel = '';
 
         if (disposal_type === 'BUYBACK') {
+          if (String(asset.asset_domain || 'ITAM').toUpperCase() === 'EAM') {
+            throw new DisposalValidationError(
+              400,
+              'Employee Buyback retirement is strictly limited to ITAM assets; EAM industrial/facility assets cannot be retired via Buyback.'
+            );
+          }
           const evalResult = await evaluateBuybackEligibility(effectiveAssetForBuyback, validDisposalDate, undefined, tx);
           if (!evalResult.isEligible) {
             throw new DisposalValidationError(
@@ -2184,6 +2198,7 @@ export function registerDisposalBuybackRoutes(app: Express) {
         LEFT JOIN employees e ON e.id = a.assigned_employee_id
         ${PRIMARY_BOOK_PROFILE_JOIN_SQL}
         WHERE a.status != 'DISPOSED'
+          AND COALESCE(a.asset_domain, 'ITAM') = 'ITAM'
       `;
       const assetParams: any[] = [];
       if (scopedCompanyId !== null) {
@@ -2418,6 +2433,7 @@ export function registerDisposalBuybackRoutes(app: Express) {
         )
         LEFT JOIN users ovu ON ovu.id = ov.actor_user_id
         WHERE d.disposal_type = 'BUYBACK'
+          AND COALESCE(a.asset_domain, 'ITAM') = 'ITAM'
           AND COALESCE(d.status, 'RECORDED') NOT IN ('REVERSED', 'CANCELLED')
       `;
       const historyParams: any[] = [];

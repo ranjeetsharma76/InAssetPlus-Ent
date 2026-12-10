@@ -421,6 +421,7 @@ export const DisposalsView: React.FC<DisposalsViewProps> = ({
             type="button"
             onClick={() => {
               const params = new URLSearchParams();
+              if (domain === 'ITAM' || domain === 'EAM') params.set('asset_domain', domain);
               if (selectedCompanyId) params.set('company_id', String(selectedCompanyId));
               if (selectedBookId) params.set('financial_book_id', String(selectedBookId));
               const qs = params.toString() ? `?${params.toString()}` : '';

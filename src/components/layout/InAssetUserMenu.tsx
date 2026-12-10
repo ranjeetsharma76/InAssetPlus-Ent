@@ -5,6 +5,7 @@ import { getPrimaryRoleLabel, isGlobalAdminUser } from '../../lib/rbacClient.ts'
 import { EnterpriseDialog, EnterpriseButton } from '../ui/EnterprisePrimitives.tsx';
 import { ChangePasswordModal } from '../auth/ChangePasswordModal.tsx';
 import { StatutoryRulesGuideModal } from '../help/StatutoryRulesGuideModal.tsx';
+import { useTheme } from '../theme/ThemeProvider.tsx';
 import {
   User as UserIcon,
   Settings,
@@ -44,6 +45,7 @@ export const InAssetUserMenu: React.FC<InAssetUserMenuProps> = ({
   const [activeModal, setActiveModal] = useState<'profile' | 'preferences' | 'help' | null>(null);
   const [changePwOpen, setChangePwOpen] = useState(false);
   const [rulesGuideOpen, setRulesGuideOpen] = useState(false);
+  const { allowUserThemeOverride } = useTheme();
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -210,7 +212,7 @@ export const InAssetUserMenu: React.FC<InAssetUserMenuProps> = ({
               <span>Enterprise Appearance</span>
             </button>
 
-            {onToggleTheme && (
+            {onToggleTheme && allowUserThemeOverride && (
               <button
                 type="button"
                 role="menuitem"
@@ -256,7 +258,7 @@ export const InAssetUserMenu: React.FC<InAssetUserMenuProps> = ({
               className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md ap-text hover:bg-[var(--ap-surface-hover)] transition cursor-pointer text-left"
             >
               <BookOpen className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-              <span>Statutory &amp; Gov Rules Guide</span>
+              <span>User Guide &amp; Gov Rules</span>
             </button>
 
             <button
@@ -387,6 +389,20 @@ export const InAssetUserMenu: React.FC<InAssetUserMenuProps> = ({
               Use <kbd className="px-1.5 py-0.5 border ap-divider rounded font-mono text-[10px]">Ctrl+K</kbd>{' '}
               anywhere to jump directly to any module or search live assets.
             </p>
+            <p className="text-[11px] ap-text-subtle">
+              Software Owner &amp; Publisher: <strong className="ap-text">Indozuki</strong> · Product: <strong className="ap-text">AssetPlus Enterprise</strong>
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveModal(null);
+                setRulesGuideOpen(true);
+              }}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50/80 dark:bg-indigo-950/45 text-indigo-700 dark:text-indigo-300 font-semibold text-xs hover:bg-indigo-100 transition cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Open Full System Logic &amp; Statutory Rules Guide</span>
+            </button>
           </div>
         )}
       </EnterpriseDialog>
@@ -404,6 +420,7 @@ export const InAssetUserMenu: React.FC<InAssetUserMenuProps> = ({
       <StatutoryRulesGuideModal
         isOpen={rulesGuideOpen}
         onClose={() => setRulesGuideOpen(false)}
+        initialTab="platform"
         initialCategory="ALL"
       />
     </div>

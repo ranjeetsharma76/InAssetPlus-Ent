@@ -110,7 +110,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         aria-label="Primary enterprise navigation"
         className={`ap-sidebar ap-sidebar-border border-r flex flex-col shrink-0 select-none h-full overflow-y-auto transition-all duration-200 ease-in-out ${
           isMobileOpen
-            ? 'fixed inset-y-0 left-0 z-50 w-68 shadow-2xl flex'
+            ? 'fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] shadow-2xl flex'
             : isCollapsed
             ? 'hidden lg:flex w-16'
             : 'hidden lg:flex w-60'

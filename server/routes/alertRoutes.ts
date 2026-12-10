@@ -1165,13 +1165,20 @@ export function registerAlertRoutes(app: Express) {
       const scopedCompanyId = resolveTenantCompanyId(currentUser, req.query.company_id, false);
       const asOf = normalizeAsOfDate(typeof req.query.as_of_date === 'string' ? req.query.as_of_date : undefined);
       const includeSnoozed = req.query.include_snoozed === 'true';
+      const domainRaw = typeof req.query.asset_domain === 'string' ? req.query.asset_domain.toUpperCase() : '';
+      const assetDomain = domainRaw === 'ITAM' || domainRaw === 'EAM' ? domainRaw : null;
 
       await ensureAlertsEvaluatedForDate(scopedCompanyId, asOf);
+
+      const queryParams: any[] = [];
+      if (scopedCompanyId) queryParams.push(scopedCompanyId);
+      if (assetDomain) queryParams.push(assetDomain);
 
       const rows = await activeDb.queryAll<any>(
         `
           SELECT ar.*,
                  comp.code as company_code, comp.name as company_name, comp.base_currency_code,
+                 COALESCE(ast.asset_domain, 'ITAM') as asset_domain,
                  u_assign.display_name as assigned_to_name,
                  u_ack.display_name as acknowledged_by_name,
                  u_res.display_name as resolved_by_name,
@@ -1179,6 +1186,7 @@ export function registerAlertRoutes(app: Express) {
                  0 as audit_notes_count
           FROM alert_records ar
           JOIN companies comp ON comp.id = ar.company_id
+          LEFT JOIN assets ast ON ast.id = ar.asset_id
           LEFT JOIN users u_assign ON u_assign.id = ar.assigned_to_user_id
           LEFT JOIN users u_ack ON u_ack.id = ar.acknowledged_by_user_id
           LEFT JOIN users u_res ON u_res.id = ar.resolved_by_user_id
@@ -1186,11 +1194,12 @@ export function registerAlertRoutes(app: Express) {
           WHERE ar.source_type != 'CONTRACT'
             AND ar.workflow_status IN ('OPEN', 'ACKNOWLEDGED', 'IN_PROGRESS', 'SNOOZED')
             ${scopedCompanyId ? 'AND ar.company_id = ?' : ''}
+            ${assetDomain ? "AND COALESCE(ast.asset_domain, 'ITAM') = ?" : ''}
           ORDER BY
             CASE ar.severity WHEN 'CRITICAL' THEN 0 WHEN 'WARNING' THEN 1 ELSE 2 END ASC,
             ar.days_remaining ASC
         `,
-        scopedCompanyId ? [scopedCompanyId] : []
+        queryParams
       );
 
       const mapped = rows.map((raw) => {

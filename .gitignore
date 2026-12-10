@@ -30,6 +30,8 @@ recovery-checkpoints/
 archive/
 extracted_docs/
 .aistudio/
+docs/internal-engineering-archive/
+docs/*.zip
 iisnode/
 data/.*.key
 *.key

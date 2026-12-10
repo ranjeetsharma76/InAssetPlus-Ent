@@ -36,6 +36,7 @@ import {
 import { SignOffDocumentsPanel } from '../components/reports/SignOffDocumentsPanel.tsx';
 import { AuditEvidencePackPanel } from '../components/reports/AuditEvidencePackPanel.tsx';
 import { ScheduledReportsPanel } from '../components/reports/ScheduledReportsPanel.tsx';
+import { isCategoryAllowedInDomain } from '../../shared/assetDomainPolicy.ts';
 
 interface ReportsViewProps {
   currentUser: User | null;
@@ -741,11 +742,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 className="px-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-indigo-500 font-medium"
               >
                 <option value="ALL">All Categories</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
+                {categories
+                  .filter((c) => domain === 'ALL' || isCategoryAllowedInDomain(c, domain))
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
               </select>
 
               <select

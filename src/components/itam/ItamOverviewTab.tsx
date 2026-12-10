@@ -7,17 +7,20 @@
  * - IT Hardware Refresh & Vintage Cohorts Strip (links directly to itam-age)
  * - 2-Column Actionable Split: Software Reclamation & Compliance Radar + IT 30-Day Urgency Alerts
  */
-import React, { useMemo } from 'react';
-import { Asset, InAssetAppId, User } from '../../types/inasset.ts';
+import React, { useMemo, useState } from 'react';
+import { Asset, AssetCategory, Employee, InAssetAppId, User } from '../../types/inasset.ts';
 import {
   ItamHardwareRecord,
   ItamSoftwareLicense,
   ItamSoftwareAllocation,
+  ItamYoyProcurementResponse,
 } from '../../types/itamEam.ts';
 import { InAssetPageHeader } from '../layout/InAssetPageHeader.tsx';
 import { ItamAnalyticsCharts, ItamEnrichedEndpoint } from './ItamAnalyticsCharts.tsx';
+import { EnterpriseDialog } from '../ui/EnterprisePrimitives.tsx';
 import { exportToCsv } from '../../lib/exportService.ts';
 import { evaluateAssetLifecycle } from '../../../shared/lifecyclePolicy.ts';
+import { isEndUserComputeCategory } from '../../../shared/assetDomainPolicy.ts';
 import {
   Laptop,
   ShieldCheck,
@@ -35,6 +38,7 @@ import {
   PlusCircle,
   Bell,
   TrendingUp,
+  Users,
 } from 'lucide-react';
 
 interface ItamOverviewTabProps {
@@ -42,6 +46,10 @@ interface ItamOverviewTabProps {
   hardware: ItamHardwareRecord[];
   licenses: ItamSoftwareLicense[];
   allocations: ItamSoftwareAllocation[];
+  yoyProcurement?: ItamYoyProcurementResponse | null;
+  employees?: Employee[];
+  categories?: AssetCategory[];
+  selectedCompanyId?: number | null;
   currentUser: User;
   asOfDate: string;
   onNavigateTab: (tab: string) => void;
@@ -69,6 +77,10 @@ export const ItamOverviewTab: React.FC<ItamOverviewTabProps> = ({
   hardware,
   licenses,
   allocations,
+  yoyProcurement = null,
+  employees = [],
+  categories = [],
+  selectedCompanyId = null,
   currentUser,
   asOfDate,
   onNavigateTab,
@@ -76,8 +88,17 @@ export const ItamOverviewTab: React.FC<ItamOverviewTabProps> = ({
   onSelectAsset,
   onOpenRegisterModal,
 }) => {
+  const [ratioModalOpen, setRatioModalOpen] = useState(false);
   const canMutate =
     currentUser.role_code === 'Administrator' || currentUser.role_code === 'AssetManager';
+
+  const categoryCodeById = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const c of categories) {
+      if (c.code) map.set(Number(c.id), c.code);
+    }
+    return map;
+  }, [categories]);
 
   const baseById = useMemo(() => {
     const map = new Map<number, Asset>();
@@ -95,6 +116,7 @@ export const ItamOverviewTab: React.FC<ItamOverviewTabProps> = ({
         return {
           ...h,
           category: b?.category_name || h.category_name || 'IT Hardware',
+          category_code: b?.category_id ? categoryCodeById.get(Number(b.category_id)) : undefined,
           site: b?.site_name || h.site_name || 'Unassigned',
           acquisition,
           nbv,
@@ -151,6 +173,82 @@ export const ItamOverviewTab: React.FC<ItamOverviewTabProps> = ({
       compliancePct,
     };
   }, [activeEndpoints]);
+
+  // Device-to-User Ratio (scoped strictly to personal end-user compute: laptops, workstations, mobile/tablets)
+  const deviceRatioMetrics = useMemo(() => {
+    const empById = new Map<number, Employee>();
+    for (const emp of employees) empById.set(Number(emp.id), emp);
+
+    const activeEmployees = employees.filter(
+      (emp) =>
+        emp.employment_status === 'ACTIVE' &&
+        (!selectedCompanyId || Number(emp.company_id) === Number(selectedCompanyId))
+    );
+
+    const endUserDevices = activeEndpoints.filter((ep) =>
+      isEndUserComputeCategory(ep.category_code, ep.category)
+    );
+    const assignedDevices = endUserDevices.filter((ep) => Boolean(ep.assigned_employee_id));
+
+    const holderMap = new Map<
+      number,
+      {
+        employeeId: number;
+        displayName: string;
+        departmentName: string;
+        employmentStatus: Employee['employment_status'] | 'UNKNOWN';
+        devices: Array<{ id: number; asset_number: string; name: string; category: string }>;
+      }
+    >();
+
+    for (const ep of assignedDevices) {
+      const empId = Number(ep.assigned_employee_id);
+      const emp = empById.get(empId);
+      const existing = holderMap.get(empId) || {
+        employeeId: empId,
+        displayName: emp?.display_name || ep.assigned_employee_name || `Employee #${empId}`,
+        departmentName: emp?.department_name || ep.department_name || '—',
+        employmentStatus: emp?.employment_status || 'UNKNOWN',
+        devices: [],
+      };
+      existing.devices.push({
+        id: ep.id,
+        asset_number: ep.asset_number,
+        name: ep.name,
+        category: ep.category,
+      });
+      holderMap.set(empId, existing);
+    }
+
+    const allHolders = Array.from(holderMap.values()).sort(
+      (a, b) => b.devices.length - a.devices.length || a.displayName.localeCompare(b.displayName)
+    );
+    const multiDeviceHolders = allHolders.filter((h) => h.devices.length >= 2);
+    const exitedHolders = allHolders.filter(
+      (h) => h.employmentStatus === 'LEFT' || h.employmentStatus === 'INACTIVE'
+    );
+
+    const activeEmployeeCount = activeEmployees.length;
+    const userToDeviceRatio =
+      endUserDevices.length > 0 ? activeEmployeeCount / endUserDevices.length : 0;
+    const fleetRatio =
+      activeEmployeeCount > 0 ? endUserDevices.length / activeEmployeeCount : 0;
+    const assignedPerCustodian =
+      allHolders.length > 0 ? assignedDevices.length / allHolders.length : 0;
+
+    return {
+      endUserCount: endUserDevices.length,
+      assignedCount: assignedDevices.length,
+      inStockCount: endUserDevices.filter((d) => d.status === 'IN_STOCK').length,
+      activeEmployeeCount,
+      uniqueCustodianCount: allHolders.length,
+      userToDeviceRatio,
+      fleetRatio,
+      assignedPerCustodian,
+      multiDeviceHolders,
+      exitedHolders,
+    };
+  }, [activeEndpoints, employees, selectedCompanyId]);
 
   const samMetrics = useMemo(() => {
     const totalSeats = licenses.reduce((s, l) => s + (Number(l.total_seats) || 0), 0);
@@ -326,9 +424,9 @@ export const ItamOverviewTab: React.FC<ItamOverviewTabProps> = ({
       />
 
       {/* ========================================================= */}
-      {/* ROW 1: 5 ITAM EXECUTIVE KPI CARDS                         */}
+      {/* ROW 1: 6 ITAM EXECUTIVE KPI CARDS                         */}
       {/* ========================================================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5">
         {/* 1. Managed IT Endpoints */}
         <button
           onClick={() => onNavigateTab('itam-hardware')}
@@ -350,7 +448,41 @@ export const ItamOverviewTab: React.FC<ItamOverviewTabProps> = ({
           </div>
         </button>
 
-        {/* 2. MDM & Compliance Rate */}
+        {/* 2. User : Device Ratio (1 User has how many End-User Compute devices) */}
+        <button
+          type="button"
+          onClick={() => setRatioModalOpen(true)}
+          title="1 active user has X end-user compute devices (laptops, workstations & mobile/tablets) — click for Multi-Device Holders"
+          className="text-left bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-cyan-300 dark:hover:border-cyan-700 shadow-xs transition flex flex-col justify-between min-w-0 cursor-pointer"
+        >
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider truncate">User : Device</span>
+            <div className="w-7 h-7 rounded-lg bg-cyan-50 dark:bg-cyan-950/50 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
+              <Users className="w-3.5 h-3.5" />
+            </div>
+          </div>
+          <div>
+            <div className="text-2xl font-extrabold text-cyan-600 dark:text-cyan-400 font-mono tabular-nums">
+              {deviceRatioMetrics.activeEmployeeCount > 0
+                ? `1 : ${deviceRatioMetrics.fleetRatio.toFixed(2)}`
+                : '—'}
+            </div>
+            <div className="text-[10px] text-slate-400 mt-0.5 truncate">
+              {deviceRatioMetrics.activeEmployeeCount} users · {deviceRatioMetrics.endUserCount} EUC ·{' '}
+              <span
+                className={
+                  deviceRatioMetrics.multiDeviceHolders.length > 0
+                    ? 'text-amber-600 dark:text-amber-400 font-semibold'
+                    : ''
+                }
+              >
+                {deviceRatioMetrics.multiDeviceHolders.length} multi-device
+              </span>
+            </div>
+          </div>
+        </button>
+
+        {/* 3. MDM & Compliance Rate */}
         <button
           onClick={() => onNavigateTab('itam-hardware')}
           className="text-left bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-700 shadow-xs transition flex flex-col justify-between min-w-0 cursor-pointer"
@@ -414,10 +546,10 @@ export const ItamOverviewTab: React.FC<ItamOverviewTabProps> = ({
           </div>
         </button>
 
-        {/* 5. Refresh / EOL Candidates */}
+        {/* 6. Refresh / EOL Candidates */}
         <button
           onClick={() => onNavigateTab('itam-age')}
-          className="text-left bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-700 shadow-xs transition flex flex-col justify-between min-w-0 sm:col-span-2 md:col-span-1 cursor-pointer"
+          className="text-left bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-700 shadow-xs transition flex flex-col justify-between min-w-0 cursor-pointer"
         >
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">
             <span className="text-[11px] font-bold uppercase tracking-wider truncate">Refresh / EOL</span>
@@ -442,7 +574,11 @@ export const ItamOverviewTab: React.FC<ItamOverviewTabProps> = ({
       <ItamAnalyticsCharts
         endpoints={chartEndpoints}
         licenses={licenses}
+        yoyProcurement={yoyProcurement}
         onNavigateTab={onNavigateTab}
+        onOpenBudget={
+          onOpenApp ? () => onOpenApp('operations', 'budget-forecast-itam') : undefined
+        }
       />
 
       {/* ========================================================= */}
@@ -761,6 +897,167 @@ export const ItamOverviewTab: React.FC<ItamOverviewTabProps> = ({
           </div>
         </div>
       </div>
+      {/* Multi-Device Holders & End-User Ratio Breakdown Dialog */}
+      <EnterpriseDialog
+        open={ratioModalOpen}
+        onClose={() => setRatioModalOpen(false)}
+        title="User : Device Ratio & Multi-Device Custodians"
+        description="Shows how many personal end-user compute devices (Laptops, Workstations, Mobile/Tablets) exist per active employee, excluding servers, network gear & non-IT shared items."
+        size="lg"
+      >
+        <div className="space-y-4 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="ap-surface-subtle border rounded-lg p-3">
+              <div className="text-[10px] font-semibold uppercase tracking-wider ap-text-subtle">
+                User : Device (Fleet)
+              </div>
+              <div className="text-lg font-bold font-mono tabular-nums text-cyan-600 dark:text-cyan-400 mt-0.5">
+                {deviceRatioMetrics.activeEmployeeCount > 0
+                  ? `1 : ${deviceRatioMetrics.fleetRatio.toFixed(2)}`
+                  : '—'}
+              </div>
+              <div className="text-[10px] ap-text-muted">
+                {deviceRatioMetrics.activeEmployeeCount} active users · {deviceRatioMetrics.endUserCount} EUC
+              </div>
+            </div>
+
+            <div className="ap-surface-subtle border rounded-lg p-3">
+              <div className="text-[10px] font-semibold uppercase tracking-wider ap-text-subtle">
+                Custodian : Device
+              </div>
+              <div className="text-lg font-bold font-mono tabular-nums ap-text mt-0.5">
+                {deviceRatioMetrics.uniqueCustodianCount > 0
+                  ? `1 : ${deviceRatioMetrics.assignedPerCustodian.toFixed(2)}`
+                  : '—'}
+              </div>
+              <div className="text-[10px] ap-text-muted">
+                {deviceRatioMetrics.uniqueCustodianCount} holders · {deviceRatioMetrics.assignedCount} assigned
+              </div>
+            </div>
+
+            <div className="ap-surface-subtle border rounded-lg p-3">
+              <div className="text-[10px] font-semibold uppercase tracking-wider ap-text-subtle">
+                Multi-Device Holders
+              </div>
+              <div
+                className={`text-lg font-bold font-mono tabular-nums mt-0.5 ${
+                  deviceRatioMetrics.multiDeviceHolders.length > 0
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                {deviceRatioMetrics.multiDeviceHolders.length}
+              </div>
+              <div className="text-[10px] ap-text-muted">Holding 2+ active devices</div>
+            </div>
+
+            <div className="ap-surface-subtle border rounded-lg p-3">
+              <div className="text-[10px] font-semibold uppercase tracking-wider ap-text-subtle">
+                Unrecovered Exits
+              </div>
+              <div
+                className={`text-lg font-bold font-mono tabular-nums mt-0.5 ${
+                  deviceRatioMetrics.exitedHolders.length > 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                {deviceRatioMetrics.exitedHolders.length}
+              </div>
+              <div className="text-[10px] ap-text-muted">Inactive/left staff w/ devices</div>
+            </div>
+          </div>
+
+          {deviceRatioMetrics.exitedHolders.length > 0 && (
+            <div className="p-3 rounded-lg border border-rose-200 dark:border-rose-800/70 bg-rose-50/70 dark:bg-rose-950/35 space-y-2">
+              <div className="font-bold text-rose-800 dark:text-rose-200 flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>Action Required: Devices Held by Left / Inactive Employees</span>
+              </div>
+              <div className="space-y-1.5">
+                {deviceRatioMetrics.exitedHolders.slice(0, 6).map((holder) => (
+                  <div
+                    key={`exit-${holder.employeeId}`}
+                    className="flex flex-wrap items-center justify-between gap-2 text-[11px] bg-white/80 dark:bg-slate-900/80 px-2.5 py-1.5 rounded border border-rose-200/70 dark:border-rose-900/50"
+                  >
+                    <span className="font-semibold ap-text">
+                      {holder.displayName}{' '}
+                      <span className="font-mono text-[10px] text-rose-600 dark:text-rose-400">
+                        ({holder.employmentStatus})
+                      </span>
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {holder.devices.map((d) => (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => {
+                            setRatioModalOpen(false);
+                            onSelectAsset(d.id);
+                          }}
+                          className="font-mono text-[10px] px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-900/50 text-rose-800 dark:text-rose-200 hover:underline cursor-pointer"
+                        >
+                          {d.asset_number}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <h4 className="font-bold ap-text mb-2">
+              Employees Holding 2+ End-User Compute Devices ({deviceRatioMetrics.multiDeviceHolders.length})
+            </h4>
+            {deviceRatioMetrics.multiDeviceHolders.length === 0 ? (
+              <div className="p-6 text-center ap-surface-subtle border rounded-lg ap-text-muted">
+                Clean allocation — no active employee holds 2 or more end-user compute devices.
+              </div>
+            ) : (
+              <div className="max-h-72 overflow-y-auto border ap-divider rounded-lg divide-y ap-divider">
+                {deviceRatioMetrics.multiDeviceHolders.map((holder) => (
+                  <div
+                    key={holder.employeeId}
+                    className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-[var(--ap-surface-hover)]"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold ap-text truncate">
+                        {holder.displayName}{' '}
+                        <span className="text-[11px] font-normal ap-text-muted">
+                          · {holder.departmentName}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 mt-1.5">
+                        {holder.devices.map((d) => (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() => {
+                              setRatioModalOpen(false);
+                              onSelectAsset(d.id);
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border ap-divider ap-surface-subtle text-[11px] font-mono hover:border-[var(--ap-primary)] cursor-pointer"
+                          >
+                            <span className="font-semibold" style={{ color: 'var(--ap-primary)' }}>
+                              {d.asset_number}
+                            </span>
+                            <span className="ap-text-muted truncate max-w-[160px]">{d.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 text-amber-700 dark:text-amber-300 font-mono font-bold text-[11px] shrink-0 self-start sm:self-center">
+                      {holder.devices.length} devices
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </EnterpriseDialog>
     </div>
   );
 };

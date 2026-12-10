@@ -602,13 +602,18 @@ export async function capitalizeProcurementReceipt(
 export async function listProcurementReceipts(
   db: IDatabaseProvider,
   companyId: number,
-  procurementRequestId?: number
+  procurementRequestId?: number,
+  assetDomain?: string
 ) {
   const clauses = ['r.company_id = ?'];
   const params: any[] = [companyId];
   if (procurementRequestId) {
     clauses.push('r.procurement_request_id = ?');
     params.push(procurementRequestId);
+  }
+  if (assetDomain && (assetDomain === 'ITAM' || assetDomain === 'EAM')) {
+    clauses.push("COALESCE(pr.asset_domain, 'ITAM') = ?");
+    params.push(assetDomain);
   }
   return db.queryAll<any>(
     `SELECT r.*, pr.request_number, pr.title AS request_title, pr.asset_domain,
@@ -830,16 +835,22 @@ export async function updateWarrantyClaim(
   });
 }
 
-export async function listWarrantyClaims(db: IDatabaseProvider, companyId: number) {
+export async function listWarrantyClaims(db: IDatabaseProvider, companyId: number, assetDomain?: string) {
+  const clauses = ['wc.company_id = ?'];
+  const params: any[] = [companyId];
+  if (assetDomain && (assetDomain === 'ITAM' || assetDomain === 'EAM')) {
+    clauses.push("COALESCE(a.asset_domain, 'ITAM') = ?");
+    params.push(assetDomain);
+  }
   return db.queryAll<any>(
-    `SELECT wc.*, a.asset_number, a.name AS asset_name, c.contract_number, v.name AS vendor_name
+    `SELECT wc.*, a.asset_number, a.name AS asset_name, a.asset_domain, c.contract_number, v.name AS vendor_name
      FROM asset_warranty_claims wc
      JOIN assets a ON a.id = wc.asset_id
      LEFT JOIN contracts c ON c.id = wc.contract_id
      LEFT JOIN vendors v ON v.id = wc.vendor_id
-     WHERE wc.company_id = ?
+     WHERE ${clauses.join(' AND ')}
      ORDER BY wc.created_at DESC`,
-    [companyId]
+    params
   );
 }
 
@@ -1154,13 +1165,20 @@ export async function resolveFoundUnrecordedAsset(
 export async function listFoundUnrecordedAssets(
   db: IDatabaseProvider,
   companyId: number,
-  campaignId?: number
+  campaignId?: number,
+  assetDomain?: string
 ) {
   const clauses = ['f.company_id = ?'];
   const params: any[] = [companyId];
   if (campaignId) {
     clauses.push('f.campaign_id = ?');
     params.push(campaignId);
+  }
+  if (assetDomain && (assetDomain === 'ITAM' || assetDomain === 'EAM')) {
+    clauses.push(
+      `(CASE WHEN f.matched_asset_id IS NOT NULL THEN COALESCE(a.asset_domain, 'ITAM') = ? ELSE NOT EXISTS (SELECT 1 FROM verification_campaign_assets vca JOIN assets ca ON ca.id = vca.asset_id WHERE vca.campaign_id = f.campaign_id AND COALESCE(ca.asset_domain, 'ITAM') != ?) END)`
+    );
+    params.push(assetDomain, assetDomain);
   }
   return db.queryAll<any>(
     `SELECT f.*, c.campaign_number, s.name AS observed_site_name, a.asset_number AS matched_asset_number

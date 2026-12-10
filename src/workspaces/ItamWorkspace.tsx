@@ -22,6 +22,7 @@ import {
   ItamHardwareRecord,
   ItamSoftwareLicense,
   ItamSoftwareAllocation,
+  ItamYoyProcurementResponse,
 } from '../types/itamEam.ts';
 import { WorkspaceLoader } from '../components/WorkspaceLoader.tsx';
 import { WorkspaceModuleTabs } from '../components/layout/WorkspaceModuleTabs.tsx';
@@ -123,6 +124,7 @@ export const ItamWorkspace: React.FC<ItamWorkspaceProps> = ({
   const [hardware, setHardware] = useState<ItamHardwareRecord[]>([]);
   const [licenses, setLicenses] = useState<ItamSoftwareLicense[]>([]);
   const [allocations, setAllocations] = useState<ItamSoftwareAllocation[]>([]);
+  const [yoyProcurement, setYoyProcurement] = useState<ItamYoyProcurementResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [platformInitialTab, setPlatformInitialTab] = useState<'stockrooms' | 'contracts' | 'procurement'>('stockrooms');
@@ -135,15 +137,17 @@ export const ItamWorkspace: React.FC<ItamWorkspaceProps> = ({
       setLoading(true);
       setLoadError(null);
       const q = selectedCompanyId ? `?company_id=${selectedCompanyId}` : '';
-      const [hwRes, swRes] = await Promise.all([
+      const [hwRes, swRes, yoyRes] = await Promise.all([
         fetchJson<ItamHardwareRecord[]>(`/api/itam/hardware${q}`),
         fetchJson<{ licenses: ItamSoftwareLicense[]; allocations: ItamSoftwareAllocation[] }>(
           `/api/itam/software${q}`
         ),
+        fetchJson<ItamYoyProcurementResponse>(`/api/itam/yoy-procurement${q}`).catch(() => null),
       ]);
       setHardware(hwRes || []);
       setLicenses(swRes?.licenses || []);
       setAllocations(swRes?.allocations || []);
+      setYoyProcurement(yoyRes);
     } catch (err: any) {
       console.error('Failed loading ITAM workspace data', err);
       setLoadError(err?.message || 'Unable to load ITAM hardware and software data.');
@@ -194,6 +198,10 @@ export const ItamWorkspace: React.FC<ItamWorkspaceProps> = ({
           hardware={hardware}
           licenses={licenses}
           allocations={allocations}
+          yoyProcurement={yoyProcurement}
+          employees={employees}
+          categories={categories}
+          selectedCompanyId={selectedCompanyId}
           currentUser={currentUser}
           asOfDate={asOfDate}
           onNavigateTab={onNavigateTab}

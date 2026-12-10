@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Asset,
   Company,
@@ -11,10 +11,19 @@ import {
   AssetCatalogItem,
   User,
 } from '../types/inasset.ts';
-import { X, Building2, Tag, QrCode, Truck, IndianRupee, CheckCircle2 } from 'lucide-react';
+import { X, Building2, Tag, QrCode, Truck, IndianRupee, CheckCircle2, Camera, ScanBarcode } from 'lucide-react';
 import { fetchJson } from '../lib/api.ts';
 import { CurrencyInput, CurrencyContextBadge } from './ui/CurrencyInput.tsx';
 import { StatutoryRuleTrigger } from './help/StatutoryRuleTrigger.tsx';
+import { CameraBarcodeScannerModal } from './ui/CameraBarcodeScannerModal.tsx';
+import {
+  classifyCategoryDomain,
+  isAssetClassAllowedInDomain,
+  isCategoryAllowedInDomain,
+  normalizeAssetDomain,
+  resolveCatalogItemDomain,
+  AssetDomain,
+} from '../../shared/assetDomainPolicy.ts';
 
 interface AssetFormModalProps {
   isOpen: boolean;
@@ -22,6 +31,7 @@ interface AssetFormModalProps {
   initialAsset?: Asset | null;
   initialCatalogItem?: AssetCatalogItem | null;
   currentUser?: User | null;
+  domain?: 'ITAM' | 'EAM' | 'ALL';
   onClose: () => void;
   onSuccess: () => void;
   companies: Company[];
@@ -42,6 +52,7 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
   initialAsset,
   initialCatalogItem,
   currentUser,
+  domain = 'ALL',
   onClose,
   onSuccess,
   companies,
@@ -56,8 +67,24 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
   const isEdit = mode === 'edit' && Boolean(initialAsset);
   const canEditFinancialCost =
     !isEdit || currentUser?.role_code === 'Finance' || currentUser?.role_code === 'Administrator';
+  const lockedDomain: AssetDomain | null = isEdit
+    ? normalizeAssetDomain(initialAsset?.asset_domain, 'ITAM')
+    : domain === 'ITAM' || domain === 'EAM'
+    ? domain
+    : null;
 
   const [activeTab, setActiveTab] = useState<FormTab>('identity');
+  const [assetDomain, setAssetDomain] = useState<AssetDomain>(
+    () =>
+      lockedDomain ||
+      (initialCatalogItem ? resolveCatalogItemDomain(initialCatalogItem) : 'ITAM')
+  );
+
+  // Camera & keyboard-wedge scanner refs
+  const assetTagInputRef = useRef<HTMLInputElement | null>(null);
+  const serialNumberInputRef = useRef<HTMLInputElement | null>(null);
+  const [scannerTargetField, setScannerTargetField] = useState<'tag' | 'serial' | null>(null);
+  const [scanHint, setScanHint] = useState<string | null>(null);
 
   // Top-level Company
   const [companyId, setCompanyId] = useState<number>(
@@ -131,15 +158,35 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Separate Level 1 & Level 2 categories cleanly
+  // Separate Level 1 & Level 2 categories cleanly, filtered by active Asset Domain
+  const domainFilterForLists: AssetDomain | null =
+    lockedDomain || (domain === 'ALL' ? null : assetDomain);
+
   const level1Categories = useMemo(
-    () => categories.filter((c) => !c.parent_category_id && c.is_active !== 0),
-    [categories]
+    () =>
+      categories.filter(
+        (c) =>
+          !c.parent_category_id &&
+          c.is_active !== 0 &&
+          isCategoryAllowedInDomain(c, domainFilterForLists)
+      ),
+    [categories, domainFilterForLists]
   );
 
   const level2Subcategories = useMemo(
-    () => categories.filter((c) => Number(c.parent_category_id) === Number(level1CategoryId) && c.is_active !== 0),
-    [categories, level1CategoryId]
+    () =>
+      categories.filter(
+        (c) =>
+          Number(c.parent_category_id) === Number(level1CategoryId) &&
+          c.is_active !== 0 &&
+          isCategoryAllowedInDomain(c, domainFilterForLists)
+      ),
+    [categories, level1CategoryId, domainFilterForLists]
+  );
+
+  const scopedClasses = useMemo(
+    () => classes.filter((cls) => isAssetClassAllowedInDomain(cls, domainFilterForLists)),
+    [classes, domainFilterForLists]
   );
 
   const effectiveCategoryId = level2CategoryId ? Number(level2CategoryId) : level1CategoryId;
@@ -165,8 +212,11 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
     if (!isOpen) return;
     setActiveTab('identity');
     setError(null);
+    setScanHint(null);
+    setScannerTargetField(null);
 
     if (isEdit && initialAsset) {
+      setAssetDomain(normalizeAssetDomain(initialAsset.asset_domain, 'ITAM'));
       setCompanyId(initialAsset.company_id);
       setName(initialAsset.name || '');
       setDescription(initialAsset.description || '');
@@ -304,6 +354,10 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
         })
         .catch(() => {});
     } else {
+      const nextDom: AssetDomain =
+        lockedDomain ||
+        (initialCatalogItem ? resolveCatalogItemDomain(initialCatalogItem) : 'ITAM');
+      setAssetDomain(nextDom);
       const targetComp = selectedCompanyId || companies[0]?.id || 1;
       setCompanyId(targetComp);
       const today = new Date().toISOString().split('T')[0];
@@ -317,14 +371,17 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
           : ''
       );
 
+      const allowedLevel1 = categories.filter(
+        (c) => !c.parent_category_id && c.is_active !== 0 && isCategoryAllowedInDomain(c, nextDom)
+      );
       const initCat = initialCatalogItem?.category_id
         ? categories.find((c) => c.id === initialCatalogItem.category_id)
-        : level1Categories[0];
+        : allowedLevel1[0] || level1Categories[0];
       if (initCat?.parent_category_id) {
         setLevel1CategoryId(initCat.parent_category_id);
         setLevel2CategoryId(String(initCat.id));
       } else {
-        setLevel1CategoryId(initCat?.id || categories[0]?.id || 1);
+        setLevel1CategoryId(initCat?.id || allowedLevel1[0]?.id || categories[0]?.id || 1);
         setLevel2CategoryId('');
       }
 
@@ -503,6 +560,7 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
       setLoading(true);
       const payload: Record<string, any> = {
         company_id: companyId,
+        asset_domain: assetDomain,
         name: name.trim(),
         description: description.trim() || null,
         category_id: effectiveCategoryId,
@@ -595,10 +653,10 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
     ) || [1, 2, 3, 4].includes(level1CategoryId);
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-3 sm:p-4">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-4xl w-full shadow-2xl flex flex-col max-h-[92vh] overflow-hidden border border-slate-200 dark:border-slate-800">
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-2 sm:p-4">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-4xl w-full shadow-2xl flex flex-col max-h-[94dvh] sm:max-h-[92vh] overflow-hidden border border-slate-200 dark:border-slate-800">
         {/* Modal Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0 bg-white dark:bg-slate-900">
+        <div className="flex items-center justify-between px-3.5 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800 shrink-0 bg-white dark:bg-slate-900">
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
@@ -626,7 +684,7 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
         </div>
 
         {/* Company & Navigation Tabs Strip */}
-        <div className="px-5 pt-3 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 shrink-0 space-y-3">
+        <div className="px-3.5 sm:px-5 pt-3 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 shrink-0 space-y-3">
           <div className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2">
               <Building2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
@@ -660,7 +718,7 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
           </div>
 
           {/* 4 Structured Form Tabs */}
-          <div className="flex items-center gap-1 overflow-x-auto">
+          <div className="flex items-center gap-1 overflow-x-auto ap-scroll-x ap-no-scrollbar">
             {[
               { id: 'identity', label: '1. Identity & Category', icon: Tag },
               { id: 'tracking', label: '2. Barcode & Tracking', icon: QrCode },
@@ -674,10 +732,10 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id as FormTab)}
-                  className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 cursor-pointer transition ${
+                  className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 cursor-pointer transition rounded-t-lg ${
                     isActive
-                      ? 'border-indigo-600 text-indigo-700 dark:text-indigo-300 bg-white dark:bg-slate-900 rounded-t-lg'
-                      : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100/70 rounded-t-lg'
+                      ? 'border-indigo-600 bg-indigo-600 text-white shadow-2xs'
+                      : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100/70 dark:hover:bg-slate-800/70'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -696,7 +754,7 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
 
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden min-h-0 text-xs">
           {/* Scrollable Body */}
-          <div className="p-5 overflow-y-auto space-y-4 flex-1">
+          <div className="p-3.5 sm:p-5 overflow-y-auto space-y-4 flex-1">
             {/* TAB 1: IDENTITY & CATEGORY */}
             {activeTab === 'identity' && (
               <div className="space-y-4">
@@ -721,7 +779,7 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
                       className="w-full p-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900"
                     >
                       <option value="">Select Class...</option>
-                      {classes.map((cls) => (
+                      {scopedClasses.map((cls) => (
                         <option key={cls.id} value={cls.id}>
                           {cls.name}
                         </option>
@@ -730,12 +788,48 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
                   </div>
 
                   <div>
+                    <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                      Asset Domain (ITAM / EAM) *
+                    </label>
+                    <select
+                      value={assetDomain}
+                      disabled={Boolean(lockedDomain)}
+                      onChange={(e) => {
+                        const next = e.target.value === 'EAM' ? 'EAM' : 'ITAM';
+                        setAssetDomain(next);
+                        const currCat = categories.find((c) => Number(c.id) === Number(level1CategoryId));
+                        if (!isCategoryAllowedInDomain(currCat, next)) {
+                          const firstMatch = categories.find(
+                            (c) => !c.parent_category_id && c.is_active !== 0 && isCategoryAllowedInDomain(c, next)
+                          );
+                          if (firstMatch) {
+                            setLevel1CategoryId(firstMatch.id);
+                            setLevel2CategoryId('');
+                          }
+                        }
+                      }}
+                      className="w-full p-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 font-semibold disabled:opacity-75"
+                    >
+                      <option value="ITAM">ITAM — IT Hardware &amp; Software</option>
+                      <option value="EAM">EAM — Plant, Machinery &amp; Facilities</option>
+                    </select>
+                  </div>
+
+                  <div>
                     <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Level 1 Category *</label>
                     <select
                       value={level1CategoryId}
                       onChange={(e) => {
-                        setLevel1CategoryId(Number(e.target.value));
+                        const nextCatId = Number(e.target.value);
+                        setLevel1CategoryId(nextCatId);
                         setLevel2CategoryId('');
+                        if (!lockedDomain) {
+                          const cat = categories.find((c) => Number(c.id) === nextCatId);
+                          const inferred = classifyCategoryDomain(cat);
+                          if (inferred === 'ITAM' || inferred === 'EAM') {
+                            setAssetDomain(inferred);
+                          }
+                        }
                       }}
                       className="w-full p-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900"
                     >
@@ -889,29 +983,84 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
             {/* TAB 2: TAG, SERIAL & CONDITION */}
             {activeTab === 'tracking' && (
               <div className="space-y-4">
+                <div className="p-3 rounded-lg bg-indigo-50/75 dark:bg-indigo-950/35 border border-indigo-200/80 dark:border-indigo-800/60 flex items-start gap-2.5 text-[11px] text-indigo-950 dark:text-indigo-200">
+                  <ScanBarcode className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+                  <div className="leading-relaxed">
+                    <strong>Scanner Ready:</strong> Click a box and pull your USB/Bluetooth barcode scanner trigger (trailing <code className="font-mono">Enter</code> safely jumps to Serial Number without submitting the form), or use the <strong>Camera</strong> icon to scan stickers via webcam. Leave blank to print the system barcode (<code className="font-mono">INA-…</code>) after registration.
+                  </div>
+                </div>
+
+                {scanHint && (
+                  <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/45 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>{scanHint}</span>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
                   <div>
                     <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
                       Physical Tag / Barcode No
                     </label>
-                    <input
-                      type="text"
-                      placeholder="TAG-INBAN-XXXX"
-                      value={assetTag}
-                      onChange={(e) => setAssetTag(e.target.value)}
-                      className="w-full p-2 border border-slate-300 dark:border-slate-700 rounded-lg font-mono"
-                    />
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        ref={assetTagInputRef}
+                        type="text"
+                        placeholder="Scan or type TAG-INBAN-XXXX"
+                        value={assetTag}
+                        onChange={(e) => setAssetTag(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            if (assetTag.trim()) {
+                              setScanHint(`Tag captured: ${assetTag.trim()} — ready for Serial Number.`);
+                            }
+                            serialNumberInputRef.current?.focus();
+                          }
+                        }}
+                        className="w-full p-2 border border-slate-300 dark:border-slate-700 rounded-lg font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setScannerTargetField('tag')}
+                        title="Scan Physical Tag with Camera"
+                        aria-label="Scan Physical Tag with Camera"
+                        className="p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 cursor-pointer shrink-0"
+                      >
+                        <Camera className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
 
                   <div>
                     <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Serial Number</label>
-                    <input
-                      type="text"
-                      placeholder="SN-XXXX-XXXX"
-                      value={serialNumber}
-                      onChange={(e) => setSerialNumber(e.target.value)}
-                      className="w-full p-2 border border-slate-300 dark:border-slate-700 rounded-lg font-mono"
-                    />
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        ref={serialNumberInputRef}
+                        type="text"
+                        placeholder="Scan or type SN-XXXX-XXXX"
+                        value={serialNumber}
+                        onChange={(e) => setSerialNumber(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            if (serialNumber.trim()) {
+                              setScanHint(`Serial Number captured: ${serialNumber.trim()}.`);
+                            }
+                          }
+                        }}
+                        className="w-full p-2 border border-slate-300 dark:border-slate-700 rounded-lg font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setScannerTargetField('serial')}
+                        title="Scan Serial Barcode with Camera"
+                        aria-label="Scan Serial Barcode with Camera"
+                        className="p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 cursor-pointer shrink-0"
+                      >
+                        <Camera className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
 
                   <div>
@@ -1468,12 +1617,12 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
           </div>
 
           {/* Form Footer Actions */}
-          <div className="flex items-center justify-between gap-3 px-5 py-3.5 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 shrink-0">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 px-3.5 sm:px-5 py-3 sm:py-3.5 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 shrink-0">
             <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>All mandatory fields validated across DB, API & Finance schedules</span>
+              <span>All mandatory fields validated across DB, API &amp; Finance schedules</span>
             </div>
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex items-center justify-end gap-2 sm:gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={onClose}
@@ -1498,6 +1647,26 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
           </div>
         </form>
       </div>
+
+      <CameraBarcodeScannerModal
+        isOpen={scannerTargetField !== null}
+        title={
+          scannerTargetField === 'tag'
+            ? 'Scan Physical Tag / Barcode Label'
+            : 'Scan Hardware / Equipment Serial Barcode'
+        }
+        onDetected={(val) => {
+          if (scannerTargetField === 'tag') {
+            setAssetTag(val);
+            setScanHint(`Tag scanned via camera: ${val}`);
+          } else if (scannerTargetField === 'serial') {
+            setSerialNumber(val);
+            setScanHint(`Serial Number scanned via camera: ${val}`);
+          }
+          setScannerTargetField(null);
+        }}
+        onClose={() => setScannerTargetField(null)}
+      />
     </div>
   );
 };

@@ -158,26 +158,45 @@ export function registerEamRoutes(app: Express) {
       }
 
       const now = new Date().toISOString();
-      const catCodeMap: Record<string, string> = {
-        BUILDING: 'EAM-FACILITY',
-        FLOOR: 'EAM-FACILITY',
-        HVAC: 'EAM-HVAC',
-        UTILITY: 'EAM-HVAC',
-        MACHINERY: 'EAM-MACHINERY',
-        VEHICLE: 'EAM-VEHICLE',
-        SAFETY_EQUIPMENT: 'EAM-SAFETY',
+      const catCodeMap: Record<string, string[]> = {
+        BUILDING: ['CAT-BLDG', 'EAM-FACILITY'],
+        FLOOR: ['CAT-BLDG', 'EAM-FACILITY'],
+        HVAC: ['CAT-HVAC', 'EAM-HVAC'],
+        UTILITY: ['CAT-POWER', 'CAT-HVAC', 'EAM-HVAC'],
+        MACHINERY: ['CAT-CNC', 'EAM-MACHINERY'],
+        VEHICLE: ['CAT-VEHICLE', 'EAM-VEHICLE'],
+        SAFETY_EQUIPMENT: ['CAT-SAFETY', 'EAM-SAFETY'],
       };
-      const catRow =
-        (await activeDb.queryOne<{ id: number }>(
+      const preferredCodes = catCodeMap[eam_class] || ['CAT-CNC', 'EAM-MACHINERY'];
+      let catRow: { id: number } | undefined;
+      for (const code of preferredCodes) {
+        catRow = await activeDb.queryOne<{ id: number }>(
           'SELECT id FROM asset_categories WHERE code = ?',
-          [catCodeMap[eam_class] || 'EAM-MACHINERY']
-        )) ||
-        (await activeDb.queryOne<{ id: number }>(
-          'SELECT id FROM asset_categories ORDER BY id ASC LIMIT 1'
-        ));
+          [code]
+        );
+        if (catRow) break;
+      }
+      if (!catRow) {
+        catRow =
+          (await activeDb.queryOne<{ id: number }>(
+            "SELECT id FROM asset_categories WHERE code LIKE 'CAT-%' AND code NOT IN ('CAT-LAPTOP','CAT-DESKTOP','CAT-SERVER','CAT-NET','CAT-MOBILE','CAT-SW') ORDER BY id ASC LIMIT 1"
+          )) ||
+          (await activeDb.queryOne<{ id: number }>(
+            'SELECT id FROM asset_categories ORDER BY id ASC LIMIT 1'
+          ));
+      }
 
       if (!catRow) {
         return res.status(400).json({ error: 'No asset category configured' });
+      }
+      if (parent_asset_id) {
+        const parentRow = await activeDb.queryOne<{ id: number; company_id: number; asset_domain?: string }>(
+          'SELECT id, company_id, asset_domain FROM assets WHERE id = ?',
+          [Number(parent_asset_id)]
+        );
+        if (!parentRow || Number(parentRow.company_id) !== companyId || String(parentRow.asset_domain || 'ITAM').toUpperCase() !== 'EAM') {
+          return res.status(400).json({ error: 'Parent asset must be an EAM asset in the same company.' });
+        }
       }
 
       const subType =
@@ -267,6 +286,9 @@ export function registerEamRoutes(app: Express) {
       const asset = await activeDb.queryOne<any>('SELECT * FROM assets WHERE id = ?', [assetId]);
       if (!asset) return res.status(404).json({ error: 'EAM asset not found' });
       assertTenantAccess(user, asset.company_id, 'EAM asset');
+      if (String(asset.asset_domain || 'ITAM').toUpperCase() !== 'EAM') {
+        return res.status(400).json({ error: 'Target asset belongs to ITAM domain and cannot be managed as EAM equipment.' });
+      }
 
       const {
         parent_asset_id,
@@ -283,6 +305,15 @@ export function registerEamRoutes(app: Express) {
 
       if (parent_asset_id !== undefined && Number(parent_asset_id) === assetId) {
         return res.status(400).json({ error: 'An asset cannot be its own parent' });
+      }
+      if (parent_asset_id) {
+        const parentRow = await activeDb.queryOne<{ id: number; company_id: number; asset_domain?: string }>(
+          'SELECT id, company_id, asset_domain FROM assets WHERE id = ?',
+          [Number(parent_asset_id)]
+        );
+        if (!parentRow || Number(parentRow.company_id) !== Number(asset.company_id) || String(parentRow.asset_domain || 'ITAM').toUpperCase() !== 'EAM') {
+          return res.status(400).json({ error: 'Parent asset must be an EAM asset in the same company.' });
+        }
       }
 
       const now = new Date().toISOString();
@@ -354,7 +385,7 @@ export function registerEamRoutes(app: Express) {
         `
           SELECT m.*, a.asset_number, a.name as asset_name, u.display_name as recorded_by_name
           FROM eam_meter_readings m
-          JOIN assets a ON a.id = m.asset_id
+          JOIN assets a ON a.id = m.asset_id AND a.asset_domain = 'EAM'
           LEFT JOIN users u ON u.id = m.recorded_by_user_id
           ${companyId ? 'WHERE m.company_id = ?' : ''}
           ORDER BY m.recorded_at DESC
@@ -373,11 +404,14 @@ export function registerEamRoutes(app: Express) {
       const activeDb = getActiveDb();
       const user = (req as any).user as AuthenticatedUser;
       const { asset_id, reading_value, meter_unit, is_rollover = false, notes = '' } = req.body;
-      const asset = await activeDb.queryOne<any>('SELECT id, company_id FROM assets WHERE id = ?', [
+      const asset = await activeDb.queryOne<any>('SELECT id, company_id, asset_domain FROM assets WHERE id = ?', [
         Number(asset_id),
       ]);
       if (!asset) return res.status(404).json({ error: 'EAM asset not found' });
       assertTenantAccess(user, asset.company_id, 'EAM asset');
+      if (String(asset.asset_domain || 'ITAM').toUpperCase() !== 'EAM') {
+        return res.status(400).json({ error: 'Meter & calibration readings can only be recorded for EAM assets.' });
+      }
 
       const result = await recordMeterReadingAndEvaluateTriggers(activeDb, {
         companyId: Number(asset.company_id),
@@ -521,7 +555,7 @@ export function registerEamRoutes(app: Express) {
           SELECT wo.*, a.asset_number, a.name as asset_name, a.site_id as asset_site_id,
                  ep.eam_class, ep.criticality, s.name as site_name
           FROM eam_work_orders wo
-          JOIN assets a ON a.id = wo.asset_id
+          JOIN assets a ON a.id = wo.asset_id AND a.asset_domain = 'EAM'
           LEFT JOIN eam_asset_profiles ep ON ep.asset_id = a.id
           LEFT JOIN sites s ON s.id = a.site_id
           WHERE ${scopedSql.clause}
@@ -577,12 +611,15 @@ export function registerEamRoutes(app: Express) {
           .status(400)
           .json({ error: 'asset_id, scheduled_date, and summary are required' });
       }
-      const asset = await activeDb.queryOne<{ id: number }>(
-        'SELECT id FROM assets WHERE id = ? AND company_id = ?',
+      const asset = await activeDb.queryOne<{ id: number; asset_domain?: string }>(
+        'SELECT id, asset_domain FROM assets WHERE id = ? AND company_id = ?',
         [Number(asset_id), companyId]
       );
       if (!asset) {
         return res.status(404).json({ error: 'Asset not found in this company' });
+      }
+      if (String(asset.asset_domain || 'ITAM').toUpperCase() !== 'EAM') {
+        return res.status(400).json({ error: 'EAM Work Orders can only be scheduled on EAM assets (use IT Incidents/Repairs for ITAM hardware).' });
       }
 
       const now = new Date().toISOString();
@@ -733,7 +770,7 @@ export function registerEamRoutes(app: Express) {
           SELECT r.*, a.asset_number, a.name as asset_name, a.serial_number as current_serial,
                  v.name as vendor_name
           FROM eam_rma_recalls r
-          JOIN assets a ON a.id = r.asset_id
+          JOIN assets a ON a.id = r.asset_id AND a.asset_domain = 'EAM'
           LEFT JOIN vendors v ON v.id = r.vendor_id
           ${companyId ? 'WHERE r.company_id = ?' : ''}
           ORDER BY CASE r.status WHEN 'CLOSED' THEN 1 ELSE 0 END, r.opened_at DESC
@@ -762,12 +799,15 @@ export function registerEamRoutes(app: Express) {
       if (!asset_id || !issue_summary) {
         return res.status(400).json({ error: 'asset_id and issue_summary are required' });
       }
-      const asset = await activeDb.queryOne<{ id: number }>(
-        'SELECT id FROM assets WHERE id = ? AND company_id = ?',
+      const asset = await activeDb.queryOne<{ id: number; asset_domain?: string }>(
+        'SELECT id, asset_domain FROM assets WHERE id = ? AND company_id = ?',
         [Number(asset_id), companyId]
       );
       if (!asset) {
         return res.status(404).json({ error: 'Asset not found in this company' });
+      }
+      if (String(asset.asset_domain || 'ITAM').toUpperCase() !== 'EAM') {
+        return res.status(400).json({ error: 'EAM RMA & Recall records can only target EAM equipment.' });
       }
       const now = new Date().toISOString();
       const prefix = record_type === 'MANUFACTURER_RECALL' ? 'RCL-2026' : 'RMA-2026';

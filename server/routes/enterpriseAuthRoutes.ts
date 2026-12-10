@@ -30,6 +30,7 @@ import {
 } from '../auth/authProviderService.ts';
 import {
   authenticateWithIisWindowsAuth,
+  probeIisLiveRequestHeaders,
   testIisWindowsAuthReadiness,
 } from '../auth/iisWindowsAuthService.ts';
 import {
@@ -606,6 +607,19 @@ export function registerEnterpriseAuthRoutes(app: Express): void {
       return handleRouteError(res, err, 'Failed to test authentication provider');
     }
   });
+
+  app.post(
+    '/api/admin/auth/providers/IIS_WINDOWS_AUTH/probe-headers',
+    async (req: Request, res: Response) => {
+      try {
+        const activeDb = getActiveDb();
+        const result = await probeIisLiveRequestHeaders(activeDb, req);
+        return res.json(result);
+      } catch (err) {
+        return handleRouteError(res, err, 'Failed to probe live IIS reverse-proxy headers');
+      }
+    }
+  );
 
   app.post('/api/admin/auth/emergency-admin/:userId', async (req: Request, res: Response) => {
     try {

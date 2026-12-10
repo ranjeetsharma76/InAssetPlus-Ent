@@ -3,6 +3,7 @@ import { Building, Building2, X, AlertCircle, Image as ImageIcon, Upload } from 
 import { Company } from '../../types/inasset.ts';
 import { fetchJson } from '../../lib/api.ts';
 import { assertSafeWebsiteUrl, sanitizeSafeLogoUrl } from '../../../shared/urlSafety.ts';
+import { StatutoryRuleTrigger } from '../help/StatutoryRuleTrigger.tsx';
 
 interface CompanyMasterModalProps {
   isOpen: boolean;
@@ -52,7 +53,7 @@ export const CompanyMasterModal: React.FC<CompanyMasterModalProps> = ({
       setCompanyName(editingCompany.name);
       setCompanyLegalName(editingCompany.legal_name || '');
       setCompanyCurrency(editingCompany.base_currency_code || 'INR');
-      setCompanyLogoUrl(editingCompany.logo_url || '/inteva-logo.png');
+      setCompanyLogoUrl(editingCompany.logo_url || '');
       setCompanyGstin(editingCompany.gstin || '');
       setCompanyPan(editingCompany.pan || '');
       setCompanyTan(editingCompany.tan || '');
@@ -81,7 +82,7 @@ export const CompanyMasterModal: React.FC<CompanyMasterModalProps> = ({
       setCompanyName('');
       setCompanyLegalName('');
       setCompanyCurrency('INR');
-      setCompanyLogoUrl('/inteva-logo.png');
+      setCompanyLogoUrl('');
       setCompanyGstin('');
       setCompanyPan('');
       setCompanyTan('');
@@ -108,10 +109,16 @@ export const CompanyMasterModal: React.FC<CompanyMasterModalProps> = ({
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      setCompanySaveError('Logo file size must be less than 2MB');
+    const ALLOWED_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+    if (!ALLOWED_TYPES.has(file.type.toLowerCase())) {
+      setCompanySaveError('Unsupported logo format. Upload a PNG, JPEG, WebP, or GIF image (SVG is blocked for security).');
       return;
     }
+    if (file.size > 1.4 * 1024 * 1024) {
+      setCompanySaveError('Logo file size must be less than 1.4MB (2MB encoded limit)');
+      return;
+    }
+    setCompanySaveError(null);
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -196,13 +203,22 @@ export const CompanyMasterModal: React.FC<CompanyMasterModalProps> = ({
               {editingCompany ? `Edit Legal Entity (${editingCompany.code})` : 'Register New Operating Legal Entity'}
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded-lg cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <StatutoryRuleTrigger
+              category="ALL"
+              initialTab="platform"
+              initialPlatformArea="BRANDING_APPEARANCE"
+              label="Logo & Tax Guide"
+              pageTitleHint="Legal Entities, Logos & Corporate Tax Regime"
+            />
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded-lg cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {companySaveError && (
@@ -212,15 +228,15 @@ export const CompanyMasterModal: React.FC<CompanyMasterModalProps> = ({
           </div>
         )}
 
-        <form onSubmit={handleSaveCompany} className="space-y-5 overflow-y-auto pr-1 flex-1">
+        <form onSubmit={handleSaveCompany} autoComplete="off" className="space-y-5 overflow-y-auto pr-1 flex-1">
           {/* SECTION 1: LOGO & BRANDING */}
           <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-3">
             <div className="flex items-center justify-between">
               <label className="font-bold text-slate-800 dark:text-slate-200 text-xs flex items-center gap-1.5">
                 <ImageIcon className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                <span>Entity Logo & Branding</span>
+                <span>Entity Logo &amp; Branding</span>
               </label>
-              <span className="text-[11px] text-slate-400">PNG, JPG, SVG or WebP (&lt;2MB)</span>
+              <span className="text-[11px] text-slate-400">PNG, JPG, WebP or GIF (&lt;1.4MB)</span>
             </div>
 
             <div className="flex items-center gap-4 flex-wrap">
@@ -245,7 +261,7 @@ export const CompanyMasterModal: React.FC<CompanyMasterModalProps> = ({
                     type="file"
                     ref={fileInputRef}
                     onChange={handleLogoUpload}
-                    accept="image/*"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
                     className="hidden"
                   />
                   <button
@@ -257,32 +273,27 @@ export const CompanyMasterModal: React.FC<CompanyMasterModalProps> = ({
                     <span>Upload File</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setCompanyLogoUrl('/inteva-logo.png')}
-                    className="px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-xs font-semibold shadow-2xs cursor-pointer"
-                  >
-                    Use Inteva Logo
-                  </button>
-
                   {companyLogoUrl && (
                     <button
                       type="button"
                       onClick={() => setCompanyLogoUrl('')}
                       className="px-2.5 py-1.5 text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded-lg text-xs font-semibold cursor-pointer"
                     >
-                      Clear
+                      Clear (Inherit Org Logo)
                     </button>
                   )}
                 </div>
 
                 <input
                   type="text"
-                  placeholder="Or enter logo URL (e.g. /inteva-logo.png or https://...)"
+                  placeholder="Leave blank to inherit Organization Default logo, or enter /path.png / https://..."
                   value={companyLogoUrl}
                   onChange={(e) => setCompanyLogoUrl(e.target.value)}
                   className="w-full p-2 border border-slate-300 dark:border-slate-700 rounded-lg text-[11px] bg-white dark:bg-slate-900"
                 />
+                <p className="text-[10px] text-slate-400">
+                  Shared with Administration &rarr; Appearance &amp; Branding (palette, mode &amp; colour overrides live there).
+                </p>
               </div>
             </div>
           </div>
@@ -359,6 +370,9 @@ export const CompanyMasterModal: React.FC<CompanyMasterModalProps> = ({
                 </label>
                 <input
                   type="text"
+                  name="company_gstin_code"
+                  autoComplete="off"
+                  data-lpignore="true"
                   placeholder="e.g. 27AABCI9603R1ZM (15 chars)"
                   maxLength={15}
                   value={companyGstin}
@@ -374,6 +388,9 @@ export const CompanyMasterModal: React.FC<CompanyMasterModalProps> = ({
                 </label>
                 <input
                   type="text"
+                  name="company_pan_code"
+                  autoComplete="off"
+                  data-lpignore="true"
                   placeholder="e.g. AABCI9603R (10 chars)"
                   maxLength={10}
                   value={companyPan}
@@ -391,6 +408,9 @@ export const CompanyMasterModal: React.FC<CompanyMasterModalProps> = ({
                 </label>
                 <input
                   type="text"
+                  name="company_tan_code"
+                  autoComplete="off"
+                  data-lpignore="true"
                   placeholder="e.g. PNEI01234F"
                   maxLength={10}
                   value={companyTan}
@@ -405,6 +425,9 @@ export const CompanyMasterModal: React.FC<CompanyMasterModalProps> = ({
                 </label>
                 <input
                   type="text"
+                  name="company_cin_code"
+                  autoComplete="off"
+                  data-lpignore="true"
                   placeholder="e.g. U29253PN2008FTC132456"
                   maxLength={21}
                   value={companyCin}
@@ -420,6 +443,8 @@ export const CompanyMasterModal: React.FC<CompanyMasterModalProps> = ({
                   Corporate Tax Regime (Income Tax Act, 1961)
                 </label>
                 <select
+                  name="company_tax_regime_option"
+                  autoComplete="off"
                   value={companyTaxRegime}
                   onChange={(e) => {
                     const nextRegime = e.target.value as '115BAA' | '115BAB' | 'NORMAL_25' | 'NORMAL_30';
