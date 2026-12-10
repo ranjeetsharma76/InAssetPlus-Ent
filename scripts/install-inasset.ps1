@@ -161,6 +161,25 @@ Write-Host "`n[Step 6/7] Provisioning IIS Website '$SiteName'..." -ForegroundCol
 [Environment]::SetEnvironmentVariable("INASSET_DATA_DIR", $resolvedData, "Machine")
 [Environment]::SetEnvironmentVariable("NODE_ENV", "production", "Machine")
 
+# Issue a single-use Host Setup Bootstrap Token automatically if this is a brand-new unprovisioned host
+$existingStatePath = Join-Path $resolvedData "installation-state.json"
+$existingDbPath = Join-Path $resolvedData "inasset.db"
+$issuedBootstrapToken = $null
+$setupTokenFile = Join-Path $resolvedData ".setup-bootstrap.token"
+if (-not (Test-Path $existingStatePath) -and -not (Test-Path $existingDbPath)) {
+    $rngBytes = New-Object byte[] 24
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $rng.GetBytes($rngBytes)
+    $rng.Dispose()
+    $hex = -join ($rngBytes | ForEach-Object { $_.ToString("x2") })
+    $issuedBootstrapToken = "hst_setup_$hex"
+    [System.IO.File]::WriteAllText($setupTokenFile, "$issuedBootstrapToken`n", (New-Object System.Text.UTF8Encoding($false)))
+    [Environment]::SetEnvironmentVariable("INDOZUKI_SETUP_BOOTSTRAP_TOKEN_FILE", $setupTokenFile, "Machine")
+    [Environment]::SetEnvironmentVariable("INDOZUKI_SETUP_TOKEN_TTL_SECONDS", "3600", "Machine")
+    [Environment]::SetEnvironmentVariable("INASSET_ALLOW_NEW_PRODUCTION_INSTALL", "true", "Machine")
+    Write-Host "Issued single-use Host Setup Bootstrap Token in protected file: $setupTokenFile" -ForegroundColor Green
+}
+
 if (Get-Website -Name $SiteName -ErrorAction SilentlyContinue) {
     Set-ItemProperty "IIS:\Sites\$SiteName" -Name "physicalPath" -Value $resolvedInstall
     Set-ItemProperty "IIS:\Sites\$SiteName" -Name "applicationPool" -Value $AppPoolName
@@ -173,6 +192,12 @@ Write-Host "`n[Step 7/7] Recycling IIS AppPool '$AppPoolName'..." -ForegroundCol
 Restart-WebAppPool -Name $AppPoolName -ErrorAction SilentlyContinue
 Write-Host "`nAssetPlus Enterprise Windows Server & IIS deployment prepared." -ForegroundColor Green
 Write-Host "Next steps:" -ForegroundColor Cyan
-Write-Host "  1. Run 'npm ci' and 'npm run build' in $resolvedInstall" -ForegroundColor Gray
-Write-Host "  2. Start the private backend service (dist\server.js) under $ServiceAccount with INASSET_DATA_DIR=$resolvedData" -ForegroundColor Gray
+Write-Host "  1. Run 'npm ci --omit=dev' (or 'npm run build' from source) in $resolvedInstall" -ForegroundColor Gray
+Write-Host "  2. Start the private backend service (dist\server.js) under $ServiceAccount with NODE_ENV=production and INASSET_DATA_DIR=$resolvedData" -ForegroundColor Gray
 Write-Host "  3. Bind TLS certificate on IIS port 443 and set ASSETPLUS_TRUST_PROXY=1 for reverse-proxy headers." -ForegroundColor Gray
+if ($issuedBootstrapToken) {
+    Write-Host "`nFIRST-RUN SETUP AUTHORIZATION (Single-Use — Valid 60 minutes from service start):" -ForegroundColor Yellow
+    Write-Host "  Host Setup Bootstrap Token : $issuedBootstrapToken" -ForegroundColor White
+    Write-Host "  Stored securely at         : $setupTokenFile" -ForegroundColor Gray
+    Write-Host "  After completing the 8-step setup wizard, remove $setupTokenFile and clear INASSET_ALLOW_NEW_PRODUCTION_INSTALL." -ForegroundColor Gray
+}

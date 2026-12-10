@@ -30,6 +30,8 @@ import { EnterprisePalettePicker, ThemeSwitcher } from '../theme/ThemeSwitcher.t
 
 export interface ProvisioningStatusDto {
   installationId: string | null;
+  editionId?: string;
+  editionName?: string;
   lifecycleState: string;
   environmentMode: string;
   installationOrigin: string;
@@ -121,6 +123,12 @@ async function provFetch<T>(
     throw err;
   }
   return parsed as T;
+}
+
+function formatRuntimeModeLabel(mode?: string | null): string {
+  if (mode === 'PRODUCTION') return 'PRODUCTION';
+  if (mode === 'DISPOSABLE_DEVELOPMENT') return 'DISPOSABLE DEV';
+  return 'NON-PROD (NODE_ENV unset)';
 }
 
 export const EnterpriseInstallationWizard: React.FC<EnterpriseInstallationWizardProps> = ({
@@ -612,7 +620,7 @@ export const EnterpriseInstallationWizard: React.FC<EnterpriseInstallationWizard
           </div>
           <div>
             <div className="text-sm font-semibold tracking-tight leading-tight">
-              AssetPlus Enterprise Edition
+              {status.editionName || 'AssetPlus Enterprise Edition'}
             </div>
             <div className="text-[11px] text-slate-300 leading-tight">
               Initial Installation &amp; Enterprise Provisioning Wizard
@@ -621,7 +629,7 @@ export const EnterpriseInstallationWizard: React.FC<EnterpriseInstallationWizard
         </div>
         <div className="flex items-center gap-3">
           <span className="hidden sm:inline font-mono text-[11px] text-slate-300 border-r border-white/15 pr-3">
-            {status.lifecycleState} · {status.environmentMode}
+            {status.editionId || 'ENTERPRISE'} · {status.lifecycleState} · {formatRuntimeModeLabel(status.environmentMode)}
           </span>
           <ThemeSwitcher variant="header" compact />
           {sessionToken && (
@@ -791,14 +799,26 @@ export const EnterpriseInstallationWizard: React.FC<EnterpriseInstallationWizard
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="p-3 rounded-md border border-slate-200 dark:border-slate-800 ap-surface-subtle">
+                  <div className="ap-text-muted">Product Edition</div>
+                  <div className="font-mono font-semibold mt-1">{status.editionId || 'ENTERPRISE'}</div>
+                  <div className="text-[10px] ap-text-muted mt-0.5 truncate" title={status.editionName || 'AssetPlus Enterprise'}>
+                    {status.editionName || 'AssetPlus Enterprise'}
+                  </div>
+                </div>
                 <div className="p-3 rounded-md border border-slate-200 dark:border-slate-800 ap-surface-subtle">
                   <div className="ap-text-muted">Lifecycle State</div>
                   <div className="font-mono font-semibold mt-1">{status.lifecycleState}</div>
                 </div>
                 <div className="p-3 rounded-md border border-slate-200 dark:border-slate-800 ap-surface-subtle">
-                  <div className="ap-text-muted">Environment Mode</div>
-                  <div className="font-mono font-semibold mt-1">{status.environmentMode}</div>
+                  <div className="ap-text-muted">Runtime Mode</div>
+                  <div className="font-mono font-semibold mt-1">{formatRuntimeModeLabel(status.environmentMode)}</div>
+                  {status.environmentMode !== 'PRODUCTION' && (
+                    <div className="text-[10px] text-amber-600 dark:text-amber-400 mt-0.5">
+                      Set NODE_ENV=production on live servers
+                    </div>
+                  )}
                 </div>
                 <div className="p-3 rounded-md border border-slate-200 dark:border-slate-800 ap-surface-subtle">
                   <div className="ap-text-muted">Secret Vault</div>
@@ -853,6 +873,11 @@ export const EnterpriseInstallationWizard: React.FC<EnterpriseInstallationWizard
                   placeholder="hst_setup_... or INDOZUKI_SETUP_BOOTSTRAP_TOKEN value"
                   className="w-full h-10 px-3 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs ap-focus-ring"
                 />
+                <p className="text-[11px] ap-text-muted mt-1.5">
+                  Client / server operator: run <code className="font-mono">npm run setup:issue-token</code> on the host (or check{' '}
+                  <code className="font-mono">.setup-bootstrap.token</code> inside <code className="font-mono">INASSET_DATA_DIR</code>) or set{' '}
+                  <code className="font-mono">INDOZUKI_SETUP_BOOTSTRAP_TOKEN</code> in server environment variables before starting.
+                </p>
               </div>
 
               <div className="flex items-center justify-between pt-2">

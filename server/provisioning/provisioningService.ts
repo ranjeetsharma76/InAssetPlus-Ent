@@ -35,6 +35,7 @@ import {
   writeRuntimeConfig,
 } from '../database/cryptoConfig.ts';
 import { ensureMssqlDatabaseExists, testMssqlConnection } from '../database/mssqlProvider.ts';
+import { getEditionProfile } from '../../shared/editionProfile.ts';
 import type { Readable } from 'node:stream';
 import {
   BACKUPS_DIR,
@@ -2839,8 +2840,12 @@ export function getProvisioningStatusSnapshot(): ProvisioningStatusSnapshot {
     businessAppReady: businessApiReady,
   };
 
+  const edition = getEditionProfile();
+
   return {
     installationId: record?.installationId ?? null,
+    editionId: edition.id,
+    editionName: edition.name,
     lifecycleState,
     environmentMode: record?.environmentMode ?? resolveEnvironmentMode(),
     installationOrigin: record?.installationOrigin ?? 'UNSET',

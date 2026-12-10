@@ -13,6 +13,7 @@
     "build:server": "esbuild server.ts --platform=node --format=esm --target=node22 --outfile=dist/server.js --bundle --packages=external",
     "start": "tsx server.ts",
     "start:prod": "node dist/server.js",
+    "setup:issue-token": "node scripts/issue-setup-token.mjs",
     "seed:inteva": "tsx scripts/seed-inteva-stage3.ts",
     "package:prod": "powershell -ExecutionPolicy Bypass -File scripts/package-production.ps1",
     "preview": "vite preview",

@@ -261,6 +261,8 @@ export interface ReadinessDimensions {
 
 export interface ProvisioningStatusSnapshot {
   installationId: string | null;
+  editionId?: string;
+  editionName?: string;
   lifecycleState: InstallationLifecycleState;
   environmentMode: InstallationEnvironmentMode;
   installationOrigin: InstallationOrigin;

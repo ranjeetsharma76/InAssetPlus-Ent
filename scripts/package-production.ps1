@@ -89,12 +89,16 @@ foreach ($RelFile in $RuntimeRootFiles) {
   }
 }
 
-# 3. Copy Windows host installer script
+# 3. Copy Windows host installer & setup token helper scripts
 $InstallerSrc = Join-Path $RepoRoot 'scripts\install-inasset.ps1'
 if (-not (Test-Path -LiteralPath $InstallerSrc)) {
   throw "Missing installer script at $InstallerSrc"
 }
 Copy-Item -LiteralPath $InstallerSrc -Destination (Join-Path $TargetDir 'scripts\install-inasset.ps1') -Force
+$IssueTokenSrc = Join-Path $RepoRoot 'scripts\issue-setup-token.mjs'
+if (Test-Path -LiteralPath $IssueTokenSrc) {
+  Copy-Item -LiteralPath $IssueTokenSrc -Destination (Join-Path $TargetDir 'scripts\issue-setup-token.mjs') -Force
+}
 
 # 4. Write release metadata
 $PkgJson = Get-Content -LiteralPath (Join-Path $RepoRoot 'package.json') -Raw | ConvertFrom-Json
