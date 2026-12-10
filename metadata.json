@@ -1,0 +1,8 @@
+{
+  "name": "InAsset — Ent. Build",
+  "description": "Complete enterprise asset lifecycle management with verified SLM/WDV depreciation engine, custody workflows, maker-checker financial year close, and auditability.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
