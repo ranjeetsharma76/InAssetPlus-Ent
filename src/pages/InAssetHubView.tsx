@@ -194,7 +194,6 @@ export const InAssetHubView: React.FC<InAssetHubViewProps> = ({
   const isAdminDemoEligible =
     currentUser.role_code === 'Administrator' &&
     allowedApps.includes('admin') &&
-    companies.length === 0 &&
     assets.length === 0;
 
   useEffect(() => {

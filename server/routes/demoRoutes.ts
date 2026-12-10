@@ -11,7 +11,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getActiveDb } from '../database/providerRegistry.ts';
 import { BACKUPS_DIR, DB_DIR } from '../database/paths.ts';
-import { getInstallationLifecycleState, getLastStartupReport } from '../database/startupBootstrap.ts';
+import { getActiveDataDir, getInstallationLifecycleState, getLastStartupReport } from '../database/startupBootstrap.ts';
+import { readInstallationState } from '../provisioning/installationLifecycle.ts';
 import { requirePermission, hashPassword } from '../middleware/authMiddleware.ts';
 import { handleRouteError, AuthenticatedUser } from '../authHelpers.ts';
 import { appendAuditLog } from '../services/auditLedgerService.ts';
@@ -51,10 +52,24 @@ export function classifyRuntimeDataState(params: {
   if (params.lifecycleState !== 'PROVISIONED') {
     return 'AUTHORIZED_NEW_INSTALLATION';
   }
-  if (params.companiesCount === 0 && params.assetsCount === 0 && params.demoEnabled) {
+  if (params.assetsCount === 0 && params.demoEnabled) {
     return 'EMPTY_DEV_DEMO_ENVIRONMENT';
   }
   return 'EXISTING_INSTALLATION';
+}
+
+function isDemonstrationProvisionedProfile(): boolean {
+  try {
+    const statePath = path.join(getActiveDataDir(), 'installation-state.json');
+    const rec = readInstallationState(statePath);
+    if (!rec) return false;
+    return (
+      rec.wizardProgress?.installationProfile === 'DEMONSTRATION' ||
+      String(rec.lastStateReason || '').includes('(DEMONSTRATION)')
+    );
+  } catch {
+    return false;
+  }
 }
 
 function listAvailableBackupFilesOnDisk(): Array<{
@@ -86,7 +101,8 @@ export function registerDemoRoutes(app: Express) {
     try {
       const isProd = String(process.env.NODE_ENV || '').toLowerCase() === 'production';
       const envEnabled = String(process.env.INDOZUKI_ENABLE_DEMO_GENERATOR || '').toLowerCase() === 'true';
-      const enabled = !isProd || envEnabled;
+      const demoProfileActive = isDemonstrationProvisionedProfile();
+      const enabled = !isProd || envEnabled || demoProfileActive;
 
       let manifest: any = null;
       if (fs.existsSync(DEMO_MANIFEST_PATH)) {
@@ -159,12 +175,14 @@ export function registerDemoRoutes(app: Express) {
 
   app.post('/api/admin/demo/seed', requirePermission('platform.demo.manage'), async (req: Request, res: Response) => {
     try {
-      assertDemoGeneratorAuthorized(false);
+      const demoProfileActive = isDemonstrationProvisionedProfile();
+      assertDemoGeneratorAuthorized(demoProfileActive);
       const user = (req as any).user as AuthenticatedUser;
       const activeDb = getActiveDb();
       const result = await generateEnterpriseDemoData(activeDb, {
         actorUserId: user.id,
         rotateExistingDemoPasswords: Boolean(req.body?.rotateExistingDemoPasswords),
+        allowInProductionOverride: demoProfileActive,
       });
       res.json({
         success: true,
@@ -192,7 +210,7 @@ export function registerDemoRoutes(app: Express) {
   // Administrator-only password reset for synthetic demo.* accounts (never touches non-demo accounts)
   app.post('/api/admin/demo/reset-password', requirePermission('platform.demo.manage'), async (req: Request, res: Response) => {
     try {
-      assertDemoGeneratorAuthorized(false);
+      assertDemoGeneratorAuthorized(isDemonstrationProvisionedProfile());
       const actor = (req as any).user as AuthenticatedUser;
       const { username, new_password } = req.body || {};
       const targetUsername = String(username || '').trim().toLowerCase();
