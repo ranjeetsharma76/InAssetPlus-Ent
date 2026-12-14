@@ -547,34 +547,36 @@ export const FinancialCentreView: React.FC<FinancialCentreViewProps> = ({
     <div className="space-y-5">
       {/* Compact Mode Switcher & Export Bar (No redundant scope filter row) */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 shadow-2xs">
-        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 self-start">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 sm:self-start lg:self-auto">
           <button
             type="button"
+            aria-pressed={viewMode === 'rollup'}
             onClick={() => setViewMode('rollup')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-left text-xs font-semibold transition cursor-pointer ${
               viewMode === 'rollup'
                 ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-2xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
-            <Table2 className="w-3.5 h-3.5" />
+            <Table2 className="w-3.5 h-3.5 shrink-0" />
             <span>Statutory Schedule &amp; Rollups</span>
           </button>
           <button
             type="button"
+            aria-pressed={viewMode === 'modeling'}
             onClick={() => setViewMode('modeling')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-left text-xs font-semibold transition cursor-pointer ${
               viewMode === 'modeling'
                 ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
-            <LineChartIcon className="w-3.5 h-3.5" />
+            <LineChartIcon className="w-3.5 h-3.5 shrink-0" />
             <span>Asset Curve &amp; SLM/WDV Modeling</span>
           </button>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex min-w-0 items-center gap-2 flex-wrap">
           <StatutoryRuleTrigger
             category="COMPANIES_ACT"
             label="Finance Rule Book"
@@ -1212,18 +1214,19 @@ export const FinancialCentreView: React.FC<FinancialCentreViewProps> = ({
                   <button
                     key={asset.id}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => setSelectedAssetId(asset.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs transition cursor-pointer shrink-0 flex items-center gap-2 border ${
+                    className={`max-w-full px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer shrink-0 flex items-center gap-2 border ${
                       isSelected
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs font-bold'
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                         : 'bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                   >
-                    <span className={`font-mono text-[11px] ${isSelected ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'}`}>
+                    <span className={`shrink-0 font-mono text-[11px] ${isSelected ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'}`}>
                       {asset.asset_number}
                     </span>
-                    <span className="truncate max-w-[160px]">{asset.name}</span>
-                    <span className={`font-mono font-semibold text-[11px] tabular-nums ${isSelected ? 'text-emerald-200' : 'text-emerald-700 dark:text-emerald-300'}`}>
+                    <span className="min-w-0 truncate max-w-[160px]" title={asset.name}>{asset.name}</span>
+                    <span className={`shrink-0 font-mono font-semibold text-[11px] tabular-nums ${isSelected ? 'text-emerald-200' : 'text-emerald-700 dark:text-emerald-300'}`}>
                       {formatShortINR(Number(asset.acquisition_cost))}
                     </span>
                   </button>

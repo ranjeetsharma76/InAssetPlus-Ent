@@ -1,14 +1,10 @@
 import React from 'react';
 import { Calendar } from 'lucide-react';
+import { EnterpriseTabs, type EnterpriseTabItem } from '../ui/EnterprisePrimitives.tsx';
 
 export type BadgeTone = 'indigo' | 'blue' | 'emerald' | 'amber' | 'rose' | 'slate';
 
-export interface InAssetPageTab {
-  id: string;
-  label: string;
-  icon?: React.ComponentType<{ className?: string }>;
-  count?: number | string;
-}
+export type InAssetPageTab = EnterpriseTabItem;
 
 export interface InAssetPageHeaderProps {
   title: string;
@@ -111,53 +107,13 @@ export const InAssetPageHeader: React.FC<InAssetPageHeaderProps> = ({
         )}
       </div>
 
-      {/* Unified Horizontal Module Tabs */}
       {tabs && tabs.length > 0 && onTabChange && (
-        <div
-          className="flex items-center gap-1 overflow-x-auto ap-scroll-x ap-no-scrollbar border-b ap-divider text-xs -mx-1 px-1 sm:mx-0 sm:px-0"
-          role="tablist"
-          aria-label={`${title} sections`}
-        >
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => onTabChange(tab.id)}
-                style={
-                  isActive
-                    ? {
-                        backgroundColor: 'var(--ap-primary)',
-                        borderBottomColor: 'var(--ap-primary)',
-                        color: 'var(--ap-primary-fg)',
-                      }
-                    : undefined
-                }
-                className={`flex items-center gap-1.5 px-3 py-2 font-semibold rounded-t-md border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  isActive
-                    ? 'shadow-2xs'
-                    : 'border-transparent ap-text-muted hover:text-[var(--ap-text)] hover:bg-[var(--ap-surface-hover)]'
-                }`}
-              >
-                {Icon && <Icon className="w-3.5 h-3.5 shrink-0" />}
-                <span>{tab.label}</span>
-                {tab.count !== undefined && tab.count !== null && (
-                  <span
-                    className={`text-[11px] font-mono tabular-nums ${
-                      isActive ? 'opacity-90' : 'opacity-75'
-                    }`}
-                  >
-                    ({tab.count})
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <EnterpriseTabs
+          items={tabs}
+          activeId={activeTab}
+          onChange={onTabChange}
+          ariaLabel={`${title} sections`}
+        />
       )}
     </div>
   );

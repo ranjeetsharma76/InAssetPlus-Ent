@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -497,7 +497,7 @@ export interface EnterpriseTabItem {
 
 export interface EnterpriseTabsProps {
   items: EnterpriseTabItem[];
-  activeId: string;
+  activeId?: string;
   onChange: (id: string) => void;
   ariaLabel?: string;
   className?: string;
@@ -509,53 +509,79 @@ export const EnterpriseTabs: React.FC<EnterpriseTabsProps> = ({
   onChange,
   ariaLabel = 'Workspace sections',
   className = '',
-}) => (
-  <div
-    role="tablist"
-    aria-label={ariaLabel}
-    className={`flex items-center gap-1 overflow-x-auto ap-scroll-x ap-no-scrollbar border-b ap-divider ${className}`}
-  >
-    {items.map((item) => {
-      const Icon = item.icon;
-      const isActive = item.id === activeId;
-      return (
-        <button
-          key={item.id}
-          type="button"
-          role="tab"
-          aria-selected={isActive}
-          onClick={() => onChange(item.id)}
-          style={
-            isActive
-              ? {
-                  backgroundColor: 'var(--ap-primary)',
-                  borderBottomColor: 'var(--ap-primary)',
-                  color: 'var(--ap-primary-fg)',
-                }
-              : undefined
-          }
-          className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-t-md border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-            isActive
-              ? 'shadow-2xs'
-              : 'border-transparent ap-text-muted hover:text-[var(--ap-text)] hover:bg-[var(--ap-surface-hover)]'
-          }`}
-        >
-          {Icon && <Icon className="w-3.5 h-3.5 shrink-0" />}
-          <span>{item.label}</span>
-          {item.count !== undefined && item.count !== null && (
-            <span
-              className={`text-[11px] font-mono tabular-nums ${
-                isActive ? 'opacity-90' : 'opacity-75'
-              }`}
-            >
-              ({item.count})
-            </span>
-          )}
-        </button>
-      );
-    })}
-  </div>
-);
+}) => {
+  const listRef = useRef<HTMLDivElement>(null);
+  const activeTabRef = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const activeTab = activeTabRef.current;
+    if (!list || !activeTab) return;
+
+    const revealActiveTab = () => {
+      const viewport = list.getBoundingClientRect();
+      const tab = activeTab.getBoundingClientRect();
+      if (tab.left < viewport.left) list.scrollLeft += tab.left - viewport.left;
+      else if (tab.right > viewport.right) list.scrollLeft += tab.right - viewport.right;
+    };
+
+    revealActiveTab();
+    const observer = new ResizeObserver(revealActiveTab);
+    observer.observe(list);
+    observer.observe(activeTab);
+    return () => observer.disconnect();
+  }, [activeId]);
+
+  return (
+    <div
+      ref={listRef}
+      role="tablist"
+      aria-label={ariaLabel}
+      className={`ap-tab-strip flex items-center gap-1 overflow-x-auto ap-scroll-x border-b ap-divider ${className}`}
+    >
+      {items.map((item) => {
+        const Icon = item.icon;
+        const isActive = item.id === activeId;
+        return (
+          <button
+            key={item.id}
+            ref={isActive ? activeTabRef : undefined}
+            type="button"
+            role="tab"
+            aria-selected={isActive}
+            onClick={() => onChange(item.id)}
+            style={
+              isActive
+                ? {
+                    backgroundColor: 'var(--ap-primary)',
+                    borderBottomColor: 'var(--ap-primary)',
+                    color: 'var(--ap-primary-fg)',
+                  }
+                : undefined
+            }
+            className={`inline-flex max-w-full items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-t-md border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              isActive
+                ? 'shadow-2xs'
+                : 'border-transparent ap-text-muted hover:text-[var(--ap-text)] hover:bg-[var(--ap-surface-hover)]'
+            }`}
+          >
+            {Icon && <Icon className="w-3.5 h-3.5 shrink-0" />}
+            <span className="min-w-0 truncate">{item.label}</span>
+            {item.count !== undefined && item.count !== null && (
+              <span
+                className={`shrink-0 text-[11px] font-mono tabular-nums ${
+                  isActive ? 'opacity-90' : 'opacity-75'
+                }`}
+              >
+                ({item.count})
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+};
 
 /* -------------------------------------------------------------------------- */
 /* Non-Hue-Only Business Status Indicator                                      */

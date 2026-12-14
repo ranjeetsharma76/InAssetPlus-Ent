@@ -294,7 +294,7 @@ export const FinancialYearCloseView: React.FC<FinancialYearCloseViewProps> = ({
     <div className="space-y-5">
       {/* Compact Contextual Action Toolbar (Main page header comes from InAssetPageHeader) */}
       <div className="flex items-center justify-between gap-3 flex-wrap bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 shadow-2xs">
-        <div className="flex items-center gap-3 flex-wrap text-xs text-slate-500 dark:text-slate-400">
+        <div className="flex min-w-0 items-center gap-3 flex-wrap text-xs text-slate-500 dark:text-slate-400">
           <FinancialBookSelector
             companyId={selectedCompanyId}
             selectedBookId={selectedBookId}

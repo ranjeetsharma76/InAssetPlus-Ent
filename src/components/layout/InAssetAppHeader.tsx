@@ -34,6 +34,7 @@ interface InAssetAppHeaderProps {
   onToggleTheme?: () => void;
   onLogout: () => void;
   onToggleSidebar?: () => void;
+  isMobileSidebarOpen?: boolean;
   onOpenPreferences?: () => void;
   onOpenSecurity?: () => void;
   onOpenSelfService?: () => void;
@@ -61,6 +62,7 @@ export const InAssetAppHeader: React.FC<InAssetAppHeaderProps> = ({
   onToggleTheme,
   onLogout,
   onToggleSidebar,
+  isMobileSidebarOpen = false,
   onOpenPreferences,
   onOpenSecurity,
   onOpenSelfService,
@@ -100,18 +102,47 @@ export const InAssetAppHeader: React.FC<InAssetAppHeaderProps> = ({
   };
 
   const totalActionAlerts = criticalAlertsCount > 0 ? criticalAlertsCount : expiringCount;
+  const companySelector = (
+    <div className="ap-header-control flex items-center gap-1.5 px-1.5 sm:px-2 h-7 sm:h-8 rounded-md border text-xs transition min-w-0 sm:min-w-[116px] sm:max-w-[175px]">
+      <Building2
+        className="w-3.5 h-3.5 shrink-0 hidden sm:block"
+        style={{ color: 'var(--ap-header-muted)' }}
+      />
+      <select
+        aria-label="Select operating company"
+        value={selectedCompanyId || ''}
+        onChange={(e) => onSelectCompany(e.target.value ? Number(e.target.value) : 0)}
+        className="bg-transparent font-medium focus:outline-none cursor-pointer text-[11px] sm:text-xs w-full min-w-0 truncate"
+        title="Select authorized operating company"
+      >
+        {isGlobalAdminUser(currentUser) && companies.length > 1 && (
+          <option value="" className="bg-slate-900 text-white">
+            All Companies ({companies.length})
+          </option>
+        )}
+        {companies.map((c) => (
+          <option key={c.id} value={c.id} className="bg-slate-900 text-white">
+            {formatCompanyShort(c)}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
 
   return (
-    <header className="ap-header border-b sticky top-0 z-30 select-none shrink-0 w-full">
+    <header className="ap-header border-b sticky top-0 z-30 select-none shrink-0 w-full" inert={isMobileSidebarOpen}>
       <div className="h-[54px] min-h-[54px] max-h-[54px] px-3 sm:px-4 flex items-center justify-between gap-2 w-full">
         {/* Left: Mobile Sidebar Toggle + AssetPlus Product Identity + Tenant Branding */}
-        <div className="flex items-center gap-2.5 min-w-0 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           {onToggleSidebar && (
             <button
               type="button"
+              id="mobile-navigation-toggle"
               onClick={onToggleSidebar}
-              className="lg:hidden p-1.5 rounded-md ap-header-control border transition cursor-pointer shrink-0"
+              className="lg:hidden grid place-items-center size-10 rounded-md ap-header-control border transition cursor-pointer shrink-0"
               aria-label="Toggle navigation menu"
+              aria-expanded={isMobileSidebarOpen}
+              aria-controls="primary-enterprise-navigation"
               title="Toggle navigation menu"
             >
               <Menu className="w-4 h-4" />
@@ -140,17 +171,17 @@ export const InAssetAppHeader: React.FC<InAssetAppHeaderProps> = ({
           {(tenantLogoUrl || tenantDisplayName) && (
             <>
               <div
-                className="h-4 w-px hidden md:block shrink-0"
+                className="h-4 w-px hidden lg:block shrink-0"
                 style={{ backgroundColor: 'var(--ap-header-border)' }}
                 aria-hidden="true"
               />
-              <div className="hidden md:flex items-center gap-2.5 min-w-0 max-w-[260px]">
+              <div className="hidden lg:flex items-center gap-2.5 min-w-0 max-w-[260px]">
                 {tenantLogoUrl && !logoFailed && (
                   <TenantBrandLogo
                     src={tenantLogoUrl}
                     alt={tenantDisplayName || 'Organization logo'}
                     surface="dark"
-                    imgClassName="h-6 max-w-[132px] w-auto object-contain shrink-0"
+                    imgClassName="h-6 max-w-[84px] xl:max-w-[132px] w-auto object-contain shrink-0"
                     onError={() => setLogoFailed(true)}
                   />
                 )}
@@ -169,32 +200,8 @@ export const InAssetAppHeader: React.FC<InAssetAppHeaderProps> = ({
         </div>
 
         {/* Center: Authorized Company & Site Scope + As-Of Valuation Date */}
-        <div className="flex-1 flex items-center justify-end lg:justify-center gap-1.5 sm:gap-2 min-w-0 px-0.5 sm:px-1">
-          {/* Company Selector */}
-          <div className="ap-header-control flex items-center gap-1.5 px-1.5 sm:px-2 h-8 rounded-md border text-xs transition min-w-[78px] max-w-[126px] sm:min-w-[116px] sm:max-w-[175px] shrink">
-            <Building2
-              className="w-3.5 h-3.5 shrink-0 hidden sm:block"
-              style={{ color: 'var(--ap-header-muted)' }}
-            />
-            <select
-              aria-label="Select operating company"
-              value={selectedCompanyId || ''}
-              onChange={(e) => onSelectCompany(e.target.value ? Number(e.target.value) : 0)}
-              className="bg-transparent font-medium focus:outline-none cursor-pointer text-[11px] sm:text-xs w-full truncate"
-              title="Select authorized operating company"
-            >
-              {isGlobalAdminUser(currentUser) && companies.length > 1 && (
-                <option value="" className="bg-slate-900 text-white">
-                  All Companies ({companies.length})
-                </option>
-              )}
-              {companies.map((c) => (
-                <option key={c.id} value={c.id} className="bg-slate-900 text-white">
-                  {formatCompanyShort(c)}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div className="hidden sm:flex sm:flex-1 items-center justify-end lg:justify-center gap-2 min-w-0 px-1">
+          {companySelector}
 
           {/* Site Selector */}
           {onSelectSite && scopedSites.length > 0 && (
@@ -290,19 +297,13 @@ export const InAssetAppHeader: React.FC<InAssetAppHeaderProps> = ({
                       : 'var(--ap-header-muted)',
                 }}
               />
-              {totalActionAlerts > 0 && (
-                <span
-                  className="text-[11px] font-mono tabular-nums font-bold"
-                  style={{
-                    color:
-                      criticalAlertsCount > 0
-                        ? 'var(--ap-danger)'
-                        : 'var(--ap-warning)',
-                  }}
-                >
-                  {totalActionAlerts}
-                </span>
-              )}
+              <span
+                aria-hidden="true"
+                className={`w-[4ch] text-right text-[11px] font-mono tabular-nums font-bold ${totalActionAlerts ? '' : 'invisible'}`}
+                style={{ color: criticalAlertsCount > 0 ? 'var(--ap-danger)' : 'var(--ap-warning)' }}
+              >
+                {totalActionAlerts > 999 ? '999+' : totalActionAlerts}
+              </span>
             </button>
           )}
 
@@ -339,22 +340,23 @@ export const InAssetAppHeader: React.FC<InAssetAppHeaderProps> = ({
 
       {/* Compact Secondary Context Strip for Mobile (<768px) & Tablet (768px-1279px) */}
       <div
-        className="xl:hidden px-3 sm:px-4 py-1.5 border-t flex items-center justify-between gap-2 text-xs w-full overflow-x-auto ap-no-scrollbar"
+        className="xl:hidden px-3 sm:px-4 py-1.5 border-t flex items-center justify-between gap-2 text-xs w-full"
         style={{ borderColor: 'var(--ap-header-border)' }}
       >
+        <div className="sm:hidden flex-1 min-w-0">{companySelector}</div>
         {/* Mobile Site Filter (hidden >=md because primary header renders it at md+) */}
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           {onSelectSite && scopedSites.length > 0 ? (
-            <div className="md:hidden ap-header-control flex items-center gap-1.5 px-2 h-7 rounded-md border text-[11px] min-w-0 max-w-[190px]">
+            <div className="md:hidden ap-header-control flex items-center gap-1.5 px-1.5 sm:px-2 h-7 rounded-md border text-[11px] min-w-0 w-full max-w-[190px]">
               <MapPin
-                className="w-3 h-3 shrink-0"
+                className="hidden sm:block w-3 h-3 shrink-0"
                 style={{ color: 'var(--ap-header-muted)' }}
               />
               <select
                 aria-label="Filter by site or plant (mobile)"
                 value={selectedSiteId || ''}
                 onChange={(e) => onSelectSite(e.target.value ? Number(e.target.value) : null)}
-                className="bg-transparent font-medium focus:outline-none cursor-pointer text-[11px] w-full truncate"
+                className="bg-transparent font-medium focus:outline-none cursor-pointer text-[11px] w-full min-w-0 truncate"
               >
                 <option value="" className="bg-slate-900 text-white">
                   All Sites ({scopedSites.length})
@@ -380,7 +382,7 @@ export const InAssetAppHeader: React.FC<InAssetAppHeaderProps> = ({
         {/* Mobile/Tablet Valuation As-Of Date */}
         <div className="ap-header-control flex items-center gap-1.5 px-2 h-7 rounded-md border text-[11px] shrink-0 ml-auto">
           <Calendar
-            className="w-3 h-3 shrink-0"
+            className="hidden sm:block w-3 h-3 shrink-0"
             style={{ color: 'var(--ap-header-muted)' }}
           />
           <span className="hidden sm:inline" style={{ color: 'var(--ap-header-muted)' }}>

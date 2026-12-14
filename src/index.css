@@ -322,8 +322,30 @@ body {
   padding: 24px 28px;
 }
 
+@media (width < 64rem) {
+  .ap-app-shell {
+    height: 100dvh;
+  }
+}
+
+@media (width < 48rem) {
+  .ap-page-container {
+    padding: 16px;
+  }
+}
+
 .ap-workspace-tabs-container {
   container-type: inline-size;
+}
+
+.ap-tab-strip {
+  overscroll-behavior-x: contain;
+}
+
+@media (width >= 64rem) {
+  .ap-tab-strip {
+    scrollbar-width: none;
+  }
 }
 
 @container (max-width: 72rem) {

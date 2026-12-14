@@ -201,19 +201,30 @@ export default function App() {
     [currentUser, activeEdition]
   );
 
+  useEffect(() => {
+    if (!isMobileSidebarOpen) return;
+    const desktop = window.matchMedia('(min-width: 64rem)');
+    const closeOnDesktop = () => {
+      if (desktop.matches) setIsMobileSidebarOpen(false);
+    };
+    closeOnDesktop();
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
+  }, [isMobileSidebarOpen]);
+
   // Global Ctrl+K / Cmd+K shortcut for Command Palette
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        if (currentUser) {
+        if (currentUser && !isMobileSidebarOpen) {
           setIsCommandPaletteOpen((prev) => !prev);
         }
       }
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [currentUser]);
+  }, [currentUser, isMobileSidebarOpen]);
 
   // Browser Back / Forward URL Hash sync
   useEffect(() => {
@@ -221,6 +232,7 @@ export default function App() {
     const handleHashChange = () => {
       const parsed = parseWorkspaceHash(window.location.hash, allowedApps);
       if (parsed) {
+        setIsMobileSidebarOpen(false);
         startTransition(() => {
           setActiveWorkspace(parsed.workspace);
           setCurrentTab(parsed.tab);
@@ -1057,6 +1069,7 @@ export default function App() {
         onToggleTheme={handleToggleTheme}
         onLogout={handleLogout}
         onToggleSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
+        isMobileSidebarOpen={isMobileSidebarOpen}
         onOpenPreferences={() => setIsPreferencesOpen(true)}
         onOpenSecurity={
           allowedApps.includes('admin')
@@ -1104,12 +1117,12 @@ export default function App() {
         />
 
         {/* Workspace Column: Contextual Breadcrumbs + Main Content Viewport */}
-        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden" inert={isMobileSidebarOpen}>
           <EnterpriseBreadcrumbBar
             items={breadcrumbItems}
             contextLabel={breadcrumbContextLabel}
           />
-          <PageContainer>
+          <PageContainer routeKey={`${activeWorkspace}:${currentTab}:${selectedAssetId ?? ''}`}>
           {workspaceLoadError && (
             <div
               role="alert"
