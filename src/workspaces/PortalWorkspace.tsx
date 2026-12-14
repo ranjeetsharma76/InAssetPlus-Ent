@@ -50,7 +50,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   onNavigateTab,
 }) => {
   return (
-    <Suspense fallback={<WorkspaceLoader label="Loading Employee Portal..." />}>
+    <Suspense fallback={<WorkspaceLoader label="Loading Employee Portal..." reserveContentSpace />}>
       {onNavigateTab && (
         <WorkspaceModuleTabs
           items={PORTAL_TABS}

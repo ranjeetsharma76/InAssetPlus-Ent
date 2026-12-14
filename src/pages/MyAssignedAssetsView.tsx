@@ -658,7 +658,7 @@ export const MyAssignedAssetsView: React.FC<MyAssignedAssetsViewProps> = ({
               ) : (
                 <>
                   {/* Desktop High-Density Table */}
-                  <div className="hidden md:block overflow-x-auto">
+                  <div className="hidden md:block ap-table-scroll">
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -867,7 +867,7 @@ export const MyAssignedAssetsView: React.FC<MyAssignedAssetsViewProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="ap-table-scroll">
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 text-xs font-medium text-slate-500 dark:text-slate-400">

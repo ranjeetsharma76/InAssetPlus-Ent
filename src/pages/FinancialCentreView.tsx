@@ -658,7 +658,7 @@ export const FinancialCentreView: React.FC<FinancialCentreViewProps> = ({
       </div>
 
       {/* 4 Scoped Schedule II Executive KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="ap-kpi-grid gap-4">
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-2xs min-w-0">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Gross Block (Acquisition Cost)
@@ -787,7 +787,7 @@ export const FinancialCentreView: React.FC<FinancialCentreViewProps> = ({
             </div>
 
             {rollupBy !== 'ASSET' ? (
-              <div className="overflow-x-auto">
+              <div className="ap-table-scroll">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead className="bg-slate-100/70 dark:bg-slate-800/70 text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800 uppercase text-[10px]">
                     <tr>
@@ -927,7 +927,7 @@ export const FinancialCentreView: React.FC<FinancialCentreViewProps> = ({
                 </table>
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="ap-table-scroll">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead className="bg-slate-100/70 dark:bg-slate-800/70 text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800 uppercase text-[10px]">
                     <tr>
@@ -1055,7 +1055,7 @@ export const FinancialCentreView: React.FC<FinancialCentreViewProps> = ({
                 </button>
               </div>
 
-              <div className="overflow-x-auto">
+              <div className="ap-table-scroll">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead className="bg-slate-100/70 dark:bg-slate-800/70 text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800 uppercase text-[10px]">
                     <tr>

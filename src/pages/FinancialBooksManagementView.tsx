@@ -1,3 +1,4 @@
+import { TableSkeletonRows } from '../components/ui/TableSkeleton.tsx';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   BookOpen,
@@ -299,8 +300,8 @@ export const FinancialBooksManagementView: React.FC<FinancialBooksManagementView
       )}
 
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xs">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
+        <div className="ap-table-scroll">
+          <table className="w-full text-left text-xs border-collapse" aria-busy={loading}>
             <thead className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase text-[10px]">
               <tr>
                 <th className="px-4 py-3">Book Code &amp; Name</th>
@@ -313,10 +314,12 @@ export const FinancialBooksManagementView: React.FC<FinancialBooksManagementView
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {books.length === 0 ? (
+              {loading && books.length === 0 ? (
+                <TableSkeletonRows columns={canManage ? 7 : 6} />
+              ) : books.length === 0 ? (
                 <tr>
                   <td colSpan={canManage ? 7 : 6} className="px-4 py-10 text-center text-slate-400">
-                    {loading ? 'Loading financial books...' : 'No financial books found for the active company scope.'}
+                    No financial books found for the active company scope.
                   </td>
                 </tr>
               ) : (

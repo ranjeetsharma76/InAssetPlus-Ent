@@ -405,7 +405,7 @@ export const AssetAgeLifecycleView: React.FC<AssetAgeLifecycleViewProps> = ({
       </div>
 
       {/* A. KPI SUMMARY (4 Cards) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="ap-kpi-grid gap-4">
         {/* Total Assets */}
         <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
@@ -525,7 +525,7 @@ export const AssetAgeLifecycleView: React.FC<AssetAgeLifecycleViewProps> = ({
       </div>
 
       {/* B. AGE-WISE LIFECYCLE COHORT CARDS (4 Visual Brackets) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="ap-kpi-grid gap-4">
         {cohorts.map((cohort) => {
           const isSelected = selectedCohortFilter === cohort.id;
           return (

@@ -115,7 +115,7 @@ export const FinanceWorkspace: React.FC<FinanceWorkspaceProps> = ({
     currentUser.role_code === 'Administrator' || currentUser.role_code === 'Finance';
 
   return (
-    <Suspense fallback={<WorkspaceLoader label="Loading Finance module..." />}>
+    <Suspense fallback={<WorkspaceLoader label="Loading Finance module..." reserveContentSpace />}>
       {onNavigateTab && (
         <WorkspaceModuleTabs
           moduleId="finance"

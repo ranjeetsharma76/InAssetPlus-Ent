@@ -645,7 +645,7 @@ export const FinancialYearCloseView: React.FC<FinancialYearCloseViewProps> = ({
                     Snapshots will be automatically calculated and locked upon close approval.
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
+                  <div className="ap-table-scroll">
                     <table className="w-full text-left text-xs font-mono border-collapse">
                       <thead>
                         <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-400 font-sans uppercase text-[10px]">
@@ -734,7 +734,7 @@ export const FinancialYearCloseView: React.FC<FinancialYearCloseViewProps> = ({
                     No posting lines recorded. Posting lines generate automatically upon close approval.
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
+                  <div className="ap-table-scroll">
                     <table className="w-full text-left text-xs font-mono border-collapse">
                       <thead>
                         <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-400 font-sans uppercase text-[10px]">

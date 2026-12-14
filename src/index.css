@@ -304,6 +304,62 @@ body {
   outline-offset: 2px;
 }
 
+.ap-app-shell {
+  height: 100vh;
+  overflow: hidden;
+}
+
+.ap-main-content {
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.ap-page-container {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100%;
+  padding: 24px 28px;
+}
+
+.ap-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+}
+
+.ap-table-scroll {
+  width: 100%;
+  min-width: 0;
+  min-height: 420px;
+  overflow-x: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.ap-table-scroll > table > thead > tr > th,
+.ap-table-scroll > table > thead > tr > td {
+  height: 48px;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.ap-table-toolbar {
+  min-height: 48px;
+}
+
+.ap-table-skeleton-row {
+  height: 40px;
+  border-bottom: 1px solid var(--ap-border);
+}
+
+.ap-table-skeleton-cell {
+  display: block;
+  width: 75%;
+  max-width: 9rem;
+  height: 0.625rem;
+  border-radius: 0.25rem;
+  background: var(--ap-border);
+}
+
 .ap-table-head {
   background-color: var(--ap-table-header-bg);
   color: var(--ap-text-muted);
@@ -362,6 +418,15 @@ body {
 }
 
 @media print {
+  .ap-table-scroll {
+    min-height: 0;
+    overflow: visible;
+  }
+  .ap-table-scroll > table > thead > tr > th,
+  .ap-table-scroll > table > thead > tr > td {
+    height: auto;
+    white-space: normal;
+  }
   body {
     background-color: #ffffff !important;
     color: #0f172a !important;

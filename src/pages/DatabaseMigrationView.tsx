@@ -1793,7 +1793,7 @@ export const DatabaseMigrationView: React.FC<DatabaseMigrationViewProps> = ({ cu
                         className="ap-surface-subtle border rounded-lg px-2.5 py-1 text-xs"
                       />
                     </div>
-                    <div className="overflow-x-auto max-h-72 border rounded-lg">
+                    <div className="max-h-72 border rounded-lg ap-table-scroll">
                       <table className="w-full text-xs">
                         <thead className="ap-surface-subtle border-b text-left">
                           <tr>
@@ -2018,7 +2018,7 @@ export const DatabaseMigrationView: React.FC<DatabaseMigrationViewProps> = ({ cu
                   )}
 
                   {/* Per-table Reconciliation Breakdown */}
-                  <div className="overflow-x-auto max-h-72 border rounded-lg">
+                  <div className="max-h-72 border rounded-lg ap-table-scroll">
                     <table className="w-full text-xs">
                       <thead className="ap-surface-subtle border-b text-left">
                         <tr>

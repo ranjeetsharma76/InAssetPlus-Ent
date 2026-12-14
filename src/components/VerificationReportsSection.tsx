@@ -216,7 +216,7 @@ export const VerificationReportsSection: React.FC<VerificationReportsSectionProp
 
       {/* KPI Highlights Bar */}
       {summary && (
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div className="ap-kpi-grid gap-3">
           <div className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
             <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">Fleet Inventory</span>
             <div className="text-lg font-extrabold text-slate-900 dark:text-slate-100 mt-0.5">{summary.totalAssets}</div>

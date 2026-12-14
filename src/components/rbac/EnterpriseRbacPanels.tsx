@@ -1,3 +1,4 @@
+import { TableLoadingPlaceholder } from '../ui/TableSkeleton.tsx';
 /**
  * Enterprise RBAC Administration Panels (Wave 2C / 2D / 2E)
  *
@@ -353,13 +354,13 @@ export const UserScopedAssignmentsModal: React.FC<UserScopedAssignmentsModalProp
             Active Role Assignments ({activeAssignments.length})
           </h4>
           {loading ? (
-            <div className="py-6 text-center text-slate-400">Loading role assignments...</div>
+            <TableLoadingPlaceholder label="Loading role assignments..." />
           ) : activeAssignments.length === 0 ? (
             <div className="p-4 rounded-lg border border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300">
               No active Enterprise RBAC assignments. Under deny-by-default enforcement, this user cannot access protected modules until assigned a scoped role.
             </div>
           ) : (
-            <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden ap-table-scroll">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-800/60 text-[10px] font-bold uppercase text-slate-500">
@@ -630,7 +631,7 @@ export const RolesTemplatesPanel: React.FC<RolesTemplatesPanelProps> = ({
         </div>
       </div>
 
-      <div className="overflow-x-auto">
+      <div className="ap-table-scroll">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
             <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold uppercase text-slate-500">
@@ -1101,7 +1102,7 @@ export const AccessReviewPanel: React.FC = () => {
   return (
     <div className="space-y-4 text-xs">
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className="ap-kpi-grid gap-3">
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5">
           <div className="text-[10px] font-bold uppercase text-slate-500">Active Grants</div>
           <div className="text-xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-1">
@@ -1193,7 +1194,7 @@ export const AccessReviewPanel: React.FC = () => {
         </div>
 
         {subView === 'audit' ? (
-          <div className="overflow-x-auto">
+          <div className="ap-table-scroll">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-800/60 text-[10px] font-bold uppercase text-slate-500">
@@ -1239,7 +1240,7 @@ export const AccessReviewPanel: React.FC = () => {
             </table>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="ap-table-scroll">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-800/60 text-[10px] font-bold uppercase text-slate-500">
@@ -1585,7 +1586,7 @@ export const WorkflowDelegationsPanel: React.FC<WorkflowDelegationsPanelProps> =
           </button>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="ap-table-scroll">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-800/60 text-[10px] font-bold uppercase text-slate-500">

@@ -137,10 +137,10 @@ export const InAssetPageHeader: React.FC<InAssetPageHeaderProps> = ({
                       }
                     : undefined
                 }
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-t-md border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`flex items-center gap-1.5 px-3 py-2 font-semibold rounded-t-md border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   isActive
-                    ? 'font-semibold shadow-2xs'
-                    : 'border-transparent ap-text-muted hover:text-[var(--ap-text)] hover:bg-[var(--ap-surface-hover)] font-medium'
+                    ? 'shadow-2xs'
+                    : 'border-transparent ap-text-muted hover:text-[var(--ap-text)] hover:bg-[var(--ap-surface-hover)]'
                 }`}
               >
                 {Icon && <Icon className="w-3.5 h-3.5 shrink-0" />}

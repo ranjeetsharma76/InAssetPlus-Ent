@@ -3,7 +3,7 @@
  * Slim Root Orchestrator with App-Level Code Splitting & URL Routing
  */
 
-import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense, lazy, startTransition } from 'react';
 import {
   User,
   Company,
@@ -36,6 +36,7 @@ import { parseWorkspaceHash, syncBrowserHash } from './lib/workspaceRouting.ts';
 import { Header } from './components/Header.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { WorkspaceLoader } from './components/WorkspaceLoader.tsx';
+import { PageContainer } from './components/layout/PageContainer.tsx';
 import { FeedbackHost } from './components/ui/FeedbackProvider.tsx';
 import { ErrorBoundary } from './components/ui/ErrorBoundary.tsx';
 import {
@@ -220,9 +221,11 @@ export default function App() {
     const handleHashChange = () => {
       const parsed = parseWorkspaceHash(window.location.hash, allowedApps);
       if (parsed) {
-        setActiveWorkspace(parsed.workspace);
-        setCurrentTab(parsed.tab);
-        setSelectedAssetId(parsed.assetId);
+        startTransition(() => {
+          setActiveWorkspace(parsed.workspace);
+          setCurrentTab(parsed.tab);
+          setSelectedAssetId(parsed.assetId);
+        });
       }
     };
     window.addEventListener('hashchange', handleHashChange);
@@ -236,9 +239,11 @@ export default function App() {
       assetId: number | null = null,
       replace = false
     ) => {
-      setActiveWorkspace(workspace);
-      setCurrentTab(tab);
-      setSelectedAssetId(assetId);
+      startTransition(() => {
+        setActiveWorkspace(workspace);
+        setCurrentTab(tab);
+        setSelectedAssetId(assetId);
+      });
       setIsMobileSidebarOpen(false);
       syncBrowserHash(workspace, tab, assetId, replace);
     },
@@ -1025,7 +1030,7 @@ export default function App() {
         asOfDate,
       }}
     >
-    <div className="h-dvh w-full overflow-hidden ap-canvas flex flex-col font-sans antialiased selection:bg-[var(--ap-primary)] selection:text-white transition-colors duration-150">
+    <div className="ap-app-shell w-full ap-canvas flex flex-col font-sans antialiased selection:bg-[var(--ap-primary)] selection:text-white transition-colors duration-150">
       {/* Standardized Global Enterprise Header */}
       <Header
         currentUser={currentUser}
@@ -1104,7 +1109,7 @@ export default function App() {
             items={breadcrumbItems}
             contextLabel={breadcrumbContextLabel}
           />
-          <main className="flex-1 overflow-y-auto min-w-0 p-3 sm:p-5 lg:p-6">
+          <PageContainer>
           {workspaceLoadError && (
             <div
               role="alert"
@@ -1137,13 +1142,13 @@ export default function App() {
             </div>
           )}
           {loading && !assets.length && activeWorkspace !== 'hub' ? (
-            <WorkspaceLoader label="Loading AssetPlus Workspace..." />
+            <WorkspaceLoader label="Loading AssetPlus Workspace..." reserveContentSpace />
           ) : (
             <ErrorBoundary
               scope="workspace"
               resetKey={`${activeWorkspace}:${currentTab}:${selectedAssetId ?? ''}:${selectedCompanyId ?? 'all'}`}
             >
-            <Suspense fallback={<WorkspaceLoader label="Loading workspace..." />}>
+            <Suspense fallback={<WorkspaceLoader label="Loading workspace..." reserveContentSpace />}>
               {activeWorkspace === 'hub' && (
                 <InAssetHubView
                   currentUser={currentUser}
@@ -1378,7 +1383,7 @@ export default function App() {
             </Suspense>
             </ErrorBoundary>
           )}
-          </main>
+          </PageContainer>
         </div>
       </div>
 

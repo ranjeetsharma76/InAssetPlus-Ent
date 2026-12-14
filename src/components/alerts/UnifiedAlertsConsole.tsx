@@ -482,7 +482,7 @@ export const UnifiedAlertsConsole: React.FC<UnifiedAlertsConsoleProps> = ({
         </div>
 
         {/* 5-Card Executive KPI Strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mt-5 pt-4 border-t border-slate-800/80">
+        <div className="ap-kpi-grid gap-3 mt-5 pt-4 border-t border-slate-800/80">
           <div className="bg-slate-800/60 border border-slate-700/60 rounded-xl p-3">
             <span className="text-[10px] uppercase tracking-wider font-semibold text-slate-400 block">
               Active Queue

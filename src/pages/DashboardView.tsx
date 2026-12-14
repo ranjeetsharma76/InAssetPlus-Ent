@@ -169,7 +169,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* ========================================================= */}
       {/* ROW 1: 5 EXECUTIVE KPI CARDS                              */}
       {/* ========================================================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5">
+      <div className="ap-kpi-grid gap-3.5">
         {/* Total Assets */}
         <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">

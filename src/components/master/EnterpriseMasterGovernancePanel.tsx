@@ -1,3 +1,4 @@
+import { EnterpriseCardTable } from '../ui/EnterprisePrimitives.tsx';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Building2,
@@ -280,7 +281,7 @@ export const EnterpriseMasterGovernancePanel: React.FC<Props> = ({
               </button>
             </form>
           )}
-          <div className="overflow-x-auto">
+          <div className="ap-table-scroll">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300">
                 <tr>
@@ -336,7 +337,7 @@ export const EnterpriseMasterGovernancePanel: React.FC<Props> = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Cost Centres ({costCenters.length})</h4>
-              <table className="w-full text-xs text-left border border-slate-100 dark:border-slate-800 rounded-lg overflow-hidden">
+              <EnterpriseCardTable className="w-full text-xs text-left border border-slate-100 dark:border-slate-800 rounded-lg overflow-hidden">
                 <thead className="bg-slate-50 dark:bg-slate-800/60">
                   <tr><th className="px-3 py-2">Code</th><th className="px-3 py-2">Name</th><th className="px-3 py-2">Site</th></tr>
                 </thead>
@@ -346,11 +347,11 @@ export const EnterpriseMasterGovernancePanel: React.FC<Props> = ({
                   ))}
                   {costCenters.length === 0 && <tr><td colSpan={3} className="px-3 py-4 text-center text-slate-400">No cost centres yet.</td></tr>}
                 </tbody>
-              </table>
+              </EnterpriseCardTable>
             </div>
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Profit Centres ({profitCenters.length})</h4>
-              <table className="w-full text-xs text-left border border-slate-100 dark:border-slate-800 rounded-lg overflow-hidden">
+              <EnterpriseCardTable className="w-full text-xs text-left border border-slate-100 dark:border-slate-800 rounded-lg overflow-hidden">
                 <thead className="bg-slate-50 dark:bg-slate-800/60">
                   <tr><th className="px-3 py-2">Code</th><th className="px-3 py-2">Name</th></tr>
                 </thead>
@@ -360,7 +361,7 @@ export const EnterpriseMasterGovernancePanel: React.FC<Props> = ({
                   ))}
                   {profitCenters.length === 0 && <tr><td colSpan={2} className="px-3 py-4 text-center text-slate-400">No profit centres yet.</td></tr>}
                 </tbody>
-              </table>
+              </EnterpriseCardTable>
             </div>
           </div>
         </div>
@@ -419,7 +420,7 @@ export const EnterpriseMasterGovernancePanel: React.FC<Props> = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">GL Accounts ({glAccounts.length}) · Active Mappings ({glMappings.length})</h4>
-              <table className="w-full text-xs text-left">
+              <EnterpriseCardTable className="w-full text-xs text-left">
                 <thead className="bg-slate-50 dark:bg-slate-800/60">
                   <tr><th className="px-3 py-2">Code</th><th className="px-3 py-2">Name</th><th className="px-3 py-2">Type</th></tr>
                 </thead>
@@ -429,13 +430,13 @@ export const EnterpriseMasterGovernancePanel: React.FC<Props> = ({
                   ))}
                   {glAccounts.length === 0 && <tr><td colSpan={3} className="px-3 py-4 text-center text-slate-400">No company GL accounts configured yet.</td></tr>}
                 </tbody>
-              </table>
+              </EnterpriseCardTable>
             </div>
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2 flex items-center gap-1">
                 <Calendar className="w-3.5 h-3.5" /> Financial Periods ({periods.length})
               </h4>
-              <table className="w-full text-xs text-left">
+              <EnterpriseCardTable className="w-full text-xs text-left">
                 <thead className="bg-slate-50 dark:bg-slate-800/60">
                   <tr><th className="px-3 py-2">Period</th><th className="px-3 py-2">Book</th><th className="px-3 py-2">Range</th><th className="px-3 py-2">Status</th></tr>
                 </thead>
@@ -450,7 +451,7 @@ export const EnterpriseMasterGovernancePanel: React.FC<Props> = ({
                   ))}
                   {periods.length === 0 && <tr><td colSpan={4} className="px-3 py-4 text-center text-slate-400">No financial periods generated yet.</td></tr>}
                 </tbody>
-              </table>
+              </EnterpriseCardTable>
             </div>
           </div>
         </div>
@@ -508,7 +509,7 @@ export const EnterpriseMasterGovernancePanel: React.FC<Props> = ({
             </div>
           )}
 
-          <div className="overflow-x-auto">
+          <div className="ap-table-scroll">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 dark:bg-slate-800/60">
                 <tr>

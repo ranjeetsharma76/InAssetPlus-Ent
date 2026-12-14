@@ -288,7 +288,7 @@ export const EamOverviewTab: React.FC<EamOverviewTabProps> = ({
       {/* ========================================================= */}
       {/* ROW 1: 5 EAM EXECUTIVE KPI CARDS                          */}
       {/* ========================================================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5">
+      <div className="ap-kpi-grid gap-3.5">
         {/* 1. Physical EAM Fleet */}
         <button
           onClick={() => onNavigateTab('eam-hierarchy')}

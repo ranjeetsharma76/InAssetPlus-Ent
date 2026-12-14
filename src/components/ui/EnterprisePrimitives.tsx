@@ -534,10 +534,10 @@ export const EnterpriseTabs: React.FC<EnterpriseTabsProps> = ({
                 }
               : undefined
           }
-          className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs rounded-t-md border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+          className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-t-md border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
             isActive
-              ? 'font-semibold shadow-2xs'
-              : 'border-transparent ap-text-muted hover:text-[var(--ap-text)] hover:bg-[var(--ap-surface-hover)] font-medium'
+              ? 'shadow-2xs'
+              : 'border-transparent ap-text-muted hover:text-[var(--ap-text)] hover:bg-[var(--ap-surface-hover)]'
           }`}
         >
           {Icon && <Icon className="w-3.5 h-3.5 shrink-0" />}
@@ -645,9 +645,17 @@ export const EnterpriseTableContainer: React.FC<{
   children: React.ReactNode;
 }> = ({ className = '', children }) => (
   <div className={`ap-surface rounded-lg border overflow-hidden ${className}`}>
-    <div className="overflow-x-auto ap-scroll-x">{children}</div>
+    <div className="ap-table-scroll ap-scroll-x">{children}</div>
   </div>
 );
+
+export function EnterpriseCardTable(props: React.TableHTMLAttributes<HTMLTableElement>) {
+  return (
+    <EnterpriseTableContainer>
+      <table {...props} />
+    </EnterpriseTableContainer>
+  );
+}
 
 export const EnterpriseTh: React.FC<
   React.ThHTMLAttributes<HTMLTableCellElement>

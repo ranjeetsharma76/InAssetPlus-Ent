@@ -167,7 +167,7 @@ export const AuditEvidencePackPanel: React.FC<AuditEvidencePackPanelProps> = ({
       ) : manifest ? (
         <>
           {/* Pack Summary KPIs */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="ap-kpi-grid gap-4">
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
               <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Pack Identifier</div>
               <div className="text-sm font-mono font-bold text-slate-900 dark:text-slate-100 mt-1">
@@ -212,7 +212,7 @@ export const AuditEvidencePackPanel: React.FC<AuditEvidencePackPanelProps> = ({
               <span className="text-[11px] text-slate-500 font-mono">Domain: {manifest.domain}</span>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="ap-table-scroll">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold">
                   <tr>

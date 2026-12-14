@@ -1,3 +1,4 @@
+import { TableLoadingPlaceholder } from '../ui/TableSkeleton.tsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
@@ -700,12 +701,9 @@ export const PoReportPanel: React.FC<PoReportPanelProps> = ({
                       </div>
                     </div>
                     {isItemsLoading ? (
-                      <div className="py-6 text-center text-xs text-slate-400">
-                        <Clock className="w-4 h-4 animate-spin inline mr-1.5 text-indigo-500" />
-                        Loading PO assets...
-                      </div>
+                      <TableLoadingPlaceholder label="Loading PO assets..." />
                     ) : (
-                      <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-x-auto bg-white dark:bg-slate-900">
+                      <div className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 ap-table-scroll">
                         <table className="w-full text-left text-xs">
                           <thead className="bg-slate-100/70 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold">
                             <tr>

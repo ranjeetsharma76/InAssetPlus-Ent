@@ -449,7 +449,7 @@ export const MasterStoreroomsTab: React.FC<MasterStoreroomsTabProps> = ({
   return (
     <div className="space-y-5">
       {/* 3 Storeroom Type KPI Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="ap-kpi-grid gap-4">
         <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-400">
             <span>IT Storerooms</span>

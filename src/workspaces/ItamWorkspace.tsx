@@ -166,7 +166,7 @@ export const ItamWorkspace: React.FC<ItamWorkspaceProps> = ({
   };
 
   if (loading && hardware.length === 0 && licenses.length === 0) {
-    return <WorkspaceLoader label="Loading ITAM (HAM & SAM) Workspace..." />;
+    return <WorkspaceLoader label="Loading ITAM (HAM & SAM) Workspace..." reserveContentSpace />;
   }
 
   const isLifecycleTab = currentTab in ITAM_LIFECYCLE_TAB_MAP;
@@ -261,7 +261,7 @@ export const ItamWorkspace: React.FC<ItamWorkspaceProps> = ({
       )}
 
       {isLifecycleTab && (
-        <Suspense fallback={<WorkspaceLoader label="Loading ITAM Lifecycle module..." />}>
+        <Suspense fallback={<WorkspaceLoader label="Loading ITAM Lifecycle module..." reserveContentSpace />}>
           <AssetLifecycleView
             domain="ITAM"
             currentUser={currentUser}
@@ -283,7 +283,7 @@ export const ItamWorkspace: React.FC<ItamWorkspaceProps> = ({
       )}
 
       {currentTab === 'itam-catalog' && (
-        <Suspense fallback={<WorkspaceLoader label="Loading IT Hardware Catalog..." />}>
+        <Suspense fallback={<WorkspaceLoader label="Loading IT Hardware Catalog..." reserveContentSpace />}>
           <AssetCatalogView
             domain="ITAM"
             currentUser={currentUser}
@@ -317,7 +317,7 @@ export const ItamWorkspace: React.FC<ItamWorkspaceProps> = ({
       )}
 
       {currentTab === 'itam-reports' && (
-        <Suspense fallback={<WorkspaceLoader label="Loading ITAM Reports..." />}>
+        <Suspense fallback={<WorkspaceLoader label="Loading ITAM Reports..." reserveContentSpace />}>
           <ReportsView
             domain="ITAM"
             currentUser={currentUser}

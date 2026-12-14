@@ -129,6 +129,7 @@ export const ModuleKpiRibbon: React.FC<ModuleKpiRibbonProps> = ({
   edition,
 }) => {
   const [snapshot, setSnapshot] = useState<ModuleDashboardSnapshot | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -141,7 +142,7 @@ export const ModuleKpiRibbon: React.FC<ModuleKpiRibbonProps> = ({
         if (active) setSnapshot(res);
       })
       .catch(() => {
-        // Non-blocking KPI ribbon; individual modules remain fully usable
+        if (active) setLoadFailed(true);
       });
     return () => {
       active = false;
@@ -424,15 +425,29 @@ export const ModuleKpiRibbon: React.FC<ModuleKpiRibbonProps> = ({
     }
   }, [snapshot, moduleKey, edition]);
 
-  if (!snapshot || cards.length === 0) return null;
+  if (!snapshot) {
+    return (
+      <div className={`ap-kpi-grid gap-3 mb-5 ${loadFailed ? 'invisible' : ''}`} aria-hidden="true">
+        {Array.from({ length: 4 }, (_, index) => (
+          <EnterpriseSurface key={index} subtle className="min-w-0">
+            <div className="h-[69px] flex flex-col justify-between py-1">
+              <span className="ap-table-skeleton-cell" style={{ maxWidth: '6rem' }} />
+              <span className="ap-table-skeleton-cell" style={{ maxWidth: '3.5rem', height: '1.25rem' }} />
+              <span className="ap-table-skeleton-cell" />
+            </div>
+          </EnterpriseSurface>
+        ))}
+      </div>
+    );
+  }
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
+    <div className="ap-kpi-grid gap-3 mb-5">
       {cards.map((card) => {
         const Icon = card.icon;
         return (
           <EnterpriseSurface key={card.label} subtle padded className="min-w-0">
-            <div className="flex items-start justify-between gap-2">
+            <div className="min-h-[69px] flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold uppercase tracking-wider ap-text-muted truncate">
                   {card.label}

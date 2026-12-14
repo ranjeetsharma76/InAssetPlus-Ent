@@ -508,7 +508,7 @@ export const BulkAssetImportModal: React.FC<BulkAssetImportModalProps> = ({
                     )}
                   </div>
 
-                  <div className="max-h-60 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
+                  <div className="max-h-60 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-xl ap-table-scroll">
                     <table className="w-full text-left border-collapse">
                       <thead className="bg-slate-50 dark:bg-slate-800/60 sticky top-0 text-[11px] font-bold text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                         <tr>

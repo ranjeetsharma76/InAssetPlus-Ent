@@ -596,7 +596,7 @@ export const IncomeTaxDepreciationView: React.FC<IncomeTaxDepreciationViewProps>
       </div>
 
       {/* KPI Cards: Grand Totals & Deferred Tax Impact */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="ap-kpi-grid gap-4">
         <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs min-w-0">
           <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
             Total Tax Base (Cost)
@@ -713,7 +713,7 @@ export const IncomeTaxDepreciationView: React.FC<IncomeTaxDepreciationViewProps>
 
         {/* TABLE 1: STATUTORY TAX BLOCKS */}
         {activeView === 'BLOCKS' ? (
-          <div className="overflow-x-auto">
+          <div className="ap-table-scroll">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-100/70 dark:bg-slate-800/70 text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800 uppercase text-[10px]">
                 <tr>
@@ -871,7 +871,7 @@ export const IncomeTaxDepreciationView: React.FC<IncomeTaxDepreciationViewProps>
           </div>
         ) : (
           /* TABLE 2: COMPANY / SITE / CATEGORY ROLLUP WITH CLICKABLE FIRST COLUMN */
-          <div className="overflow-x-auto">
+          <div className="ap-table-scroll">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-100/70 dark:bg-slate-800/70 text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800 uppercase text-[10px]">
                 <tr>
@@ -1034,7 +1034,7 @@ export const IncomeTaxDepreciationView: React.FC<IncomeTaxDepreciationViewProps>
             </button>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="ap-table-scroll">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-100/70 dark:bg-slate-800/70 text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800 uppercase text-[10px]">
                 <tr>

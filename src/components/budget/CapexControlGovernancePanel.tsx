@@ -1,3 +1,4 @@
+import { EnterpriseCardTable } from '../ui/EnterprisePrimitives.tsx';
 import React, { useState, useEffect, useCallback } from 'react';
 import { fetchJson } from '../../lib/api.ts';
 import { Department, Site } from '../../types/inasset.ts';
@@ -227,7 +228,7 @@ export const CapexControlGovernancePanel: React.FC<CapexControlGovernancePanelPr
 
       {/* 1. Exact Budget Control KPI Strip (Approved - Committed - Actual = Available) */}
       {totals && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="ap-kpi-grid gap-4">
           <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
             <div className="text-[10px] font-bold uppercase text-slate-400">Approved Budget (FY {fiscalYear})</div>
             <div className="text-2xl font-extrabold font-mono text-slate-900 dark:text-slate-100 mt-1">
@@ -396,7 +397,7 @@ export const CapexControlGovernancePanel: React.FC<CapexControlGovernancePanelPr
           </form>
         )}
 
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 ap-table-scroll">
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase text-[10px]">
               <tr>
@@ -621,7 +622,7 @@ export const CapexControlGovernancePanel: React.FC<CapexControlGovernancePanelPr
                 <option value={5}>5-Year Horizon</option>
               </select>
             </div>
-            <table className="w-full text-xs text-left">
+            <EnterpriseCardTable className="w-full text-xs text-left">
               <thead className="text-[10px] uppercase text-slate-400 border-b border-slate-100 dark:border-slate-800">
                 <tr>
                   <th className="py-1.5">Fiscal Year</th>
@@ -642,7 +643,7 @@ export const CapexControlGovernancePanel: React.FC<CapexControlGovernancePanelPr
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </EnterpriseCardTable>
           </div>
 
           {/* Commitments & Revisions Summary */}

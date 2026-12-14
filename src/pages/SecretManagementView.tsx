@@ -1032,7 +1032,7 @@ export const SecretManagementView: React.FC<SecretManagementViewProps> = ({
                 )}
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="ap-table-scroll">
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                     <tr>
@@ -1186,7 +1186,7 @@ export const SecretManagementView: React.FC<SecretManagementViewProps> = ({
                 Active RMK v{keyring?.activeRmkVersion || 0} · {keyring?.activeRmkFingerprint || '—'}
               </span>
             </div>
-            <div className="overflow-x-auto">
+            <div className="ap-table-scroll">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                   <tr>
@@ -1528,7 +1528,7 @@ export const SecretManagementView: React.FC<SecretManagementViewProps> = ({
           </div>
 
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <div className="overflow-x-auto">
+            <div className="ap-table-scroll">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                   <tr>

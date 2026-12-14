@@ -157,7 +157,7 @@ export const OperationsWorkspace: React.FC<OperationsWorkspaceProps> = ({
       : platformInitialTab;
 
   return (
-    <Suspense fallback={<WorkspaceLoader label="Loading Operations workspace..." />}>
+    <Suspense fallback={<WorkspaceLoader label="Loading Operations workspace..." reserveContentSpace />}>
       {currentTab === 'action-centre' && (
         <ActionCentreView
           assets={assets}
