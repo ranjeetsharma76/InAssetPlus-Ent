@@ -60,8 +60,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const showLabels = !isCollapsed || isMobileOpen;
   const [toggledIds, setToggledIds] = useState<Record<string, boolean>>({});
 
-  const toggleExpanded = (itemId: string, currentlyExpanded: boolean) => {
-    setToggledIds((prev) => ({ ...prev, [itemId]: !currentlyExpanded }));
+  const toggleExpanded = (itemId: string) => {
+    setToggledIds((prev) => ({ ...prev, [itemId]: !prev[itemId] }));
   };
 
   const sections = useMemo(
@@ -153,7 +153,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Consolidated 5-Section Role-Aware Navigation */}
-        <nav className="flex-1 py-2.5 px-2 space-y-4 overflow-y-auto">
+        <nav className={`flex-1 min-h-0 py-2.5 px-2 space-y-4 overflow-y-auto ${showLabels ? '[scrollbar-gutter:stable]' : ''}`}>
           {sections.map((section) => (
             <div key={section.id} className="space-y-0.5">
               {showLabels ? (
@@ -169,7 +169,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   const Icon = item.icon;
                   const isActive = isConsolidatedItemActive(item, activeWorkspace, currentTab);
                   const hasSubItems = Boolean(showLabels && item.subItems && item.subItems.length > 0);
-                  const isExpanded = hasSubItems && (toggledIds[item.id] !== undefined ? toggledIds[item.id] : isActive);
+                  const isExpanded = hasSubItems && Boolean(toggledIds[item.id]);
 
                   return (
                     <li key={item.id}>
@@ -228,7 +228,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         {hasSubItems && (
                           <button
                             type="button"
-                            onClick={() => toggleExpanded(item.id, isExpanded)}
+                            onClick={() => toggleExpanded(item.id)}
                             aria-expanded={isExpanded}
                             aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${item.label} sub-modules`}
                             className="p-1.5 rounded-md ap-sidebar-item transition cursor-pointer shrink-0 opacity-75 hover:opacity-100"

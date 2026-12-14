@@ -322,6 +322,20 @@ body {
   padding: 24px 28px;
 }
 
+.ap-workspace-tabs-container {
+  container-type: inline-size;
+}
+
+@container (max-width: 72rem) {
+  .ap-workspace-tabs {
+    gap: 3px;
+  }
+
+  .ap-workspace-tabs > [role="tab"] {
+    padding-inline: 7px;
+  }
+}
+
 .ap-kpi-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
