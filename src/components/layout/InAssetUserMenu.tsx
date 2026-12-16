@@ -4,6 +4,7 @@ import { ThemeMode } from '../../lib/theme.ts';
 import { getPrimaryRoleLabel, isGlobalAdminUser } from '../../lib/rbacClient.ts';
 import { EnterpriseDialog, EnterpriseButton } from '../ui/EnterprisePrimitives.tsx';
 import { ChangePasswordModal } from '../auth/ChangePasswordModal.tsx';
+import { TwoStepVerificationModal } from '../auth/TwoStepVerificationModal.tsx';
 import { StatutoryRulesGuideModal } from '../help/StatutoryRulesGuideModal.tsx';
 import { useTheme } from '../theme/ThemeProvider.tsx';
 import {
@@ -20,6 +21,7 @@ import {
   UserCheck,
   Palette,
   KeyRound,
+  Smartphone,
 } from 'lucide-react';
 
 interface InAssetUserMenuProps {
@@ -44,6 +46,7 @@ export const InAssetUserMenu: React.FC<InAssetUserMenuProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [activeModal, setActiveModal] = useState<'profile' | 'preferences' | 'help' | null>(null);
   const [changePwOpen, setChangePwOpen] = useState(false);
+  const [twoStepOpen, setTwoStepOpen] = useState(false);
   const [rulesGuideOpen, setRulesGuideOpen] = useState(false);
   const { allowUserThemeOverride } = useTheme();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -181,6 +184,19 @@ export const InAssetUserMenu: React.FC<InAssetUserMenuProps> = ({
             >
               <KeyRound className="w-3.5 h-3.5 ap-text-muted shrink-0" />
               <span>Change Password</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setIsOpen(false);
+                setTwoStepOpen(true);
+              }}
+              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md ap-text hover:bg-[var(--ap-surface-hover)] transition cursor-pointer text-left"
+            >
+              <Smartphone className="w-3.5 h-3.5 ap-text-muted shrink-0" />
+              <span>Two-Step Verification</span>
             </button>
 
             {onOpenSelfService && (
@@ -415,6 +431,12 @@ export const InAssetUserMenu: React.FC<InAssetUserMenuProps> = ({
         onSuccess={() => {
           setTimeout(() => setChangePwOpen(false), 1200);
         }}
+      />
+
+      <TwoStepVerificationModal
+        isOpen={twoStepOpen}
+        username={currentUser?.username}
+        onClose={() => setTwoStepOpen(false)}
       />
 
       <StatutoryRulesGuideModal

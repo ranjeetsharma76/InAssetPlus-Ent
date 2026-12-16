@@ -4,6 +4,8 @@ import { fetchJson, setSessionToken } from '../lib/api.ts';
 import { ThemeSwitcher } from './theme/ThemeSwitcher.tsx';
 import { useTheme } from './theme/ThemeProvider.tsx';
 import { AssetPlusBrandLockup } from './ui/EnterprisePrimitives.tsx';
+import { MfaChallengeStep, MfaChallengeState } from './auth/MfaChallengeStep.tsx';
+import { ResetWithCodeForm } from './auth/ResetWithCodeForm.tsx';
 import {
   Lock,
   User as UserIcon,
@@ -95,9 +97,12 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBra
   const [loading, setLoading] = useState(false);
   const [externalLoadingId, setExternalLoadingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A-03: second sign-in step (authenticator code or first-time setup)
+  const [mfaChallenge, setMfaChallenge] = useState<MfaChallengeState | null>(null);
 
   // Forgot Password / Account Recovery Modal State
   const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotMode, setForgotMode] = useState<'request' | 'code'>('request');
   const [forgotIdentity, setForgotIdentity] = useState('');
   const [forgotReason, setForgotReason] = useState('');
   const [forgotSubmitting, setForgotSubmitting] = useState(false);
@@ -302,7 +307,14 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBra
         !localProviderEnabled && showEmergencyForm
           ? '/api/auth/local/emergency-login'
           : '/api/auth/login';
-      const response = await fetchJson<{ success: boolean; user: User; sessionToken?: string }>(
+      const response = await fetchJson<{
+        success: boolean;
+        user: User;
+        sessionToken?: string;
+        mfaRequired?: boolean;
+        enrollmentRequired?: boolean;
+        challengeToken?: string;
+      }>(
         endpoint,
         {
           method: 'POST',
@@ -314,7 +326,14 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBra
         }
       );
 
-      if (response && response.user && response.sessionToken) {
+      if (response?.mfaRequired && response.challengeToken) {
+        setPassword('');
+        setMfaChallenge({
+          challengeToken: response.challengeToken,
+          enrollmentRequired: Boolean(response.enrollmentRequired),
+          emergency: endpoint === '/api/auth/local/emergency-login',
+        });
+      } else if (response && response.user && response.sessionToken) {
         setSessionToken(response.sessionToken);
         onLoginSuccess(response.user);
       } else {
@@ -423,7 +442,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBra
             )}
 
             {/* Enabled Enterprise SSO / Windows Providers */}
-            {externalProviders.length > 0 && (
+            {!mfaChallenge && externalProviders.length > 0 && (
               <div className="space-y-2.5 mb-5">
                 {externalProviders.map((prov) => {
                   const isBusy = externalLoadingId === prov.providerId;
@@ -461,7 +480,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBra
               </div>
             )}
 
-            {externalProviders.length > 0 && (localProviderEnabled || showEmergencyForm) && (
+            {!mfaChallenge && externalProviders.length > 0 && (localProviderEnabled || showEmergencyForm) && (
               <div className="relative my-5">
                 <div className="absolute inset-0 flex items-center">
                   <div className="w-full border-t border-slate-200 dark:border-slate-700" />
@@ -475,7 +494,21 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBra
             )}
 
             {/* Local Sign-In Form (only shown when LOCAL_AUTH is enabled OR protected emergency recovery toggled) */}
-            {(localProviderEnabled || showEmergencyForm) && (
+            {mfaChallenge && (
+              <MfaChallengeStep
+                challenge={mfaChallenge}
+                onSignedIn={(signedInUser) => {
+                  setMfaChallenge(null);
+                  onLoginSuccess(signedInUser);
+                }}
+                onCancel={() => {
+                  setMfaChallenge(null);
+                  setError(null);
+                }}
+              />
+            )}
+
+            {!mfaChallenge && (localProviderEnabled || showEmergencyForm) && (
               <form onSubmit={handleLocalSubmit} className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
@@ -509,6 +542,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBra
                       onClick={() => {
                         setForgotIdentity(username);
                         setForgotFeedback(null);
+                        setForgotMode('request');
                         setForgotOpen(true);
                       }}
                       className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
@@ -565,7 +599,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBra
             )}
 
             {/* Protected Emergency Local Admin Recovery Toggle (only when LOCAL_AUTH is disabled) */}
-            {!localProviderEnabled && emergencyLocalAdminAvailable && (
+            {!mfaChallenge && !localProviderEnabled && emergencyLocalAdminAvailable && (
               <div className="mt-4 text-center">
                 <button
                   type="button"
@@ -614,6 +648,37 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBra
                   </button>
                 </div>
 
+                <div className="px-5 pt-4 flex gap-1.5" role="tablist" aria-label="Recovery options">
+                  {([
+                    ['request', 'Ask an administrator'],
+                    ['code', 'I have a reset code'],
+                  ] as const).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="tab"
+                      aria-selected={forgotMode === mode}
+                      onClick={() => setForgotMode(mode)}
+                      className={`flex-1 px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                        forgotMode === mode ? 'ap-btn-primary' : 'ap-divider ap-text-muted hover:bg-[var(--ap-surface-hover)]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {forgotMode === 'code' ? (
+                  <ResetWithCodeForm
+                    initialUsername={forgotIdentity.includes('@') ? '' : forgotIdentity}
+                    onCancel={() => setForgotOpen(false)}
+                    onDone={(name) => {
+                      setUsername(name);
+                      setPassword('');
+                      setForgotOpen(false);
+                    }}
+                  />
+                ) : (
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
@@ -704,7 +769,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBra
                       <strong>Microsoft Entra ID / AD Users:</strong> Reset via your corporate Microsoft / Windows portal.
                     </div>
                     <div>
-                      <strong>Global Administrators:</strong> Must reset via server break-glass / local provisioning recovery (`data/.demo-credentials.local.json` in preview).
+                      <strong>Administrators:</strong> Your administrator gives you a one-time reset code. If no administrator can sign in, run <code>npm run access:recover -- --user &lt;name&gt;</code> on the server.
                     </div>
                   </div>
 
@@ -725,6 +790,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, initialBra
                     </button>
                   </div>
                 </form>
+                )}
               </div>
             </div>
           )}

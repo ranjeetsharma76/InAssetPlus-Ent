@@ -69,6 +69,7 @@ import {
 } from '../secrets/secretManagementService.ts';
 import {
   calculateFileSha256Raw,
+  calculateFileSha256Async,
   deleteStagedUpload,
   executeSafePointInTimeRestore,
   getInterruptedRestoreMarker,
@@ -1961,9 +1962,9 @@ export async function validateRecoveryBackupWithSession(sessionToken: string, fi
   if (!fs.existsSync(fullPath)) {
     throw new ProvisioningError(404, 'BACKUP_NOT_FOUND', `Backup file "${safeName}" was not found in the backups directory.`);
   }
-  const actualHash = calculateFileSha256Raw(fullPath);
+  const actualHash = await calculateFileSha256Async(fullPath);
   const docsDirName = path.basename(resolveActiveDocsDir(ctx));
-  const verification = verifyBackupArchiveDeep(fullPath, actualHash, docsDirName);
+  const verification = await verifyBackupArchiveDeep(fullPath, actualHash, docsDirName);
   const liveDb =
     getProviderStatus() === 'READY' && getActiveDialect() === 'sqlite' ? getActiveDb() : null;
   let detailedPreview = null;
@@ -2335,8 +2336,8 @@ export async function executeRecoveryRestoreWithSession(
   if (!fs.existsSync(safeBackupPath)) {
     throw new ProvisioningError(404, 'BACKUP_NOT_FOUND', `Backup file "${safeName}" was not found.`);
   }
-  const actualHash = calculateFileSha256Raw(safeBackupPath);
-  const deepCheck = verifyBackupArchiveDeep(safeBackupPath, actualHash, path.basename(docsDir));
+  const actualHash = await calculateFileSha256Async(safeBackupPath);
+  const deepCheck = await verifyBackupArchiveDeep(safeBackupPath, actualHash, path.basename(docsDir));
   if (!deepCheck.verified || !deepCheck.dbIntegrityOk || deepCheck.foreignKeyViolations !== 0) {
     throw new ProvisioningError(
       400,

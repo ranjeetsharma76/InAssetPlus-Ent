@@ -170,7 +170,24 @@ export function resolveTenantCompanyId(
     if (!user.authz.authorizedCompanyIds.has(parsedReq)) {
       throw new HttpError(403, 'Forbidden: Cross-company data access is prohibited.');
     }
+    if (!routePermissionHoldsInScope(user, parsedReq)) {
+      throw new HttpError(403, 'Forbidden: You are not authorized for this action in the requested company.');
+    }
     return parsedReq;
+  }
+
+  // A-01: when no company is named, default to a company where the route's permission
+  // actually holds (home company first), never to one where the user only has another role.
+  if (
+    user.company_id &&
+    user.authz.authorizedCompanyIds.has(Number(user.company_id)) &&
+    routePermissionHoldsInScope(user, Number(user.company_id))
+  ) {
+    return Number(user.company_id);
+  }
+  const permitted = authorizedIds.find((cid) => routePermissionHoldsInScope(user, cid));
+  if (permitted !== undefined) {
+    return permitted;
   }
 
   if (user.company_id && user.authz.authorizedCompanyIds.has(Number(user.company_id))) {
@@ -187,7 +204,8 @@ export function resolveTenantCompanyId(
 export function assertTenantAccess(
   user: AuthenticatedUser | null | undefined,
   resourceCompanyId: number | null | undefined,
-  resourceLabel = 'record'
+  resourceLabel = 'record',
+  scope?: TenantAccessScope
 ): void {
   if (!user || !user.authz) {
     throw new HttpError(401, 'Authentication required. Please log in to proceed.');
@@ -200,6 +218,117 @@ export function assertTenantAccess(
   if (!resourceCompanyId || !user.authz.authorizedCompanyIds.has(Number(resourceCompanyId))) {
     throw new HttpError(403, `Access denied: This ${resourceLabel} belongs to another legal entity.`);
   }
+
+  // A-01: membership in the record's company is not enough. The permission that the central
+  // RBAC guard matched for this route must also hold in the record's own company (and site,
+  // when the record carries one). Without this, a permission held in company A would authorize
+  // writes to records of company B where the user only holds, e.g., a self-service role.
+  if (scope?.membershipOnly) return;
+  if (!routePermissionHoldsInScope(user, Number(resourceCompanyId), scope?.siteId)) {
+    throw new HttpError(
+      403,
+      `Access denied: You are not authorized to perform this action on this ${resourceLabel} in its company/site scope.`
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Route permission context (A-01)
+// ---------------------------------------------------------------------------
+
+export interface TenantAccessScope {
+  /** Site of the record, when it has one. Enforces site-scoped roles at record level. */
+  siteId?: number | string | null;
+  /**
+   * Check only that the user belongs to the company (legacy behaviour). Use for secondary
+   * references such as the destination company of an approved inter-company transfer,
+   * where the handler enforces its own explicit permission checks.
+   */
+  membershipOnly?: boolean;
+}
+
+export interface RoutePermissionContext {
+  ruleId: string;
+  permissions: string[];
+  requiresCompanyWide: boolean;
+  allowSiteScopedWithinCompany: boolean;
+  /** Site-level record checks apply to state-changing requests only, so read screens keep working. */
+  isMutation: boolean;
+}
+
+export type RoutePermissionEvaluator = (
+  user: AuthenticatedUser,
+  permission: string,
+  scope: {
+    companyId: number;
+    siteId: number | null;
+    requiresCompanyWide: boolean;
+    allowSiteScopedWithinCompany: boolean;
+  }
+) => boolean;
+
+const ROUTE_PERMISSION_CONTEXT = Symbol.for('assetplus.routePermissionContext');
+let routePermissionEvaluator: RoutePermissionEvaluator | null = null;
+
+/** Registered by the RBAC engine at load time (late binding avoids a circular import). */
+export function registerRoutePermissionEvaluator(fn: RoutePermissionEvaluator): void {
+  routePermissionEvaluator = fn;
+}
+
+/**
+ * Called by the central RBAC guard once a route is authorized. Stored as a non-enumerable
+ * symbol property on the per-request user object, so it never appears in JSON responses.
+ */
+export function attachRoutePermissionContext(
+  user: AuthenticatedUser,
+  ctx: RoutePermissionContext
+): void {
+  Object.defineProperty(user, ROUTE_PERMISSION_CONTEXT, {
+    value: ctx,
+    enumerable: false,
+    configurable: true,
+    writable: true,
+  });
+}
+
+export function getRoutePermissionContext(
+  user: AuthenticatedUser | null | undefined
+): RoutePermissionContext | null {
+  if (!user) return null;
+  return ((user as any)[ROUTE_PERMISSION_CONTEXT] as RoutePermissionContext | undefined) ?? null;
+}
+
+/**
+ * True when at least one of the permissions the current route was authorized with also holds
+ * in the given company (and site, when supplied). Returns true when no route context exists
+ * (PUBLIC / AUTHENTICATED_ONLY routes, background jobs, unit tests calling helpers directly).
+ */
+export function routePermissionHoldsInScope(
+  user: AuthenticatedUser,
+  companyId: number,
+  siteId?: number | string | null
+): boolean {
+  const ctx = getRoutePermissionContext(user);
+  if (!ctx || ctx.permissions.length === 0 || !routePermissionEvaluator) return true;
+  if (user.authz?.isGlobalAdmin) return true;
+  const parsedSite =
+    ctx.isMutation &&
+    siteId !== undefined && siteId !== null && String(siteId).trim() !== '' && Number(siteId) > 0
+      ? Number(siteId)
+      : null;
+  for (const permission of ctx.permissions) {
+    if (
+      routePermissionEvaluator(user, permission, {
+        companyId,
+        siteId: parsedSite,
+        requiresCompanyWide: ctx.requiresCompanyWide,
+        allowSiteScopedWithinCompany: parsedSite === null ? ctx.allowSiteScopedWithinCompany : false,
+      })
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function stripInternalAuthz<T extends Partial<AuthenticatedUser> | null | undefined>(
@@ -221,7 +350,8 @@ export function handleRouteError(res: Response, err: any, fallbackMessage?: stri
     });
   }
   const correlationId = `ERR-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-  console.error(`[API Error ${correlationId}]`, err);
+  const requestId = typeof (res as any)?.getHeader === 'function' ? res.getHeader('X-Request-Id') : undefined;
+  console.error(`[API Error ${correlationId}] requestId=${String(requestId || '-')}`, err);
 
   // Never leak raw SQL/SQLite/MSSQL error details, table names, or filesystem paths in 500 responses
   const safeMessage =

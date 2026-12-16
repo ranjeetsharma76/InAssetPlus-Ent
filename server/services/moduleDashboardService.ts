@@ -304,7 +304,7 @@ export async function getModuleDashboardSnapshot(params: {
            SUM(CASE WHEN con.status = 'ACTIVE' THEN 1 ELSE 0 END) as active_cnt,
            SUM(CASE WHEN con.status = 'ACTIVE' AND con.end_date IS NOT NULL AND con.end_date <= ? THEN 1 ELSE 0 END) as exp_cnt,
            SUM(CASE WHEN con.status = 'ACTIVE' AND con.contract_type = 'AMC' THEN 1 ELSE 0 END) as amc_cnt,
-           COALESCE(SUM(CASE WHEN con.status = 'ACTIVE' THEN con.annual_value ELSE 0 END), 0) as annual_sum
+           ROUND(COALESCE(SUM(CASE WHEN con.status = 'ACTIVE' THEN con.annual_value ELSE 0 END), 0), 4) as annual_sum
          FROM contracts con
          WHERE ${w.sql}`,
         [horizon30, ...w.params]

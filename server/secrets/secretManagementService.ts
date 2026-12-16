@@ -51,6 +51,7 @@ export const SYSTEM_SECRET_IDS = {
   PRIMARY_MSSQL_PROFILE: 'db.mssql.primary',
   AUDIT_LEDGER_HMAC_KEY: 'audit.ledger.checkpoint_hmac_key',
   AUTOMATION_INTEGRATION_KEY: 'automation.integration.credential_key',
+  MFA_TOTP_ENCRYPTION_KEY: 'auth.mfa.totp_encryption_key',
 } as const;
 
 export interface SecretManagementServiceOptions {

@@ -39,7 +39,7 @@ export function registerAssetLifecycleRoutes(app: Express): void {
   app.get('/api/lifecycle/transfers', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const scopedCompanyId = resolveTenantCompanyId(user, req.query.company_id, false);
       const statusFilter = req.query.status ? String(req.query.status) : null;
       const domainRaw = typeof req.query.asset_domain === 'string' ? req.query.asset_domain.toUpperCase() : '';
@@ -54,7 +54,7 @@ export function registerAssetLifecycleRoutes(app: Express): void {
   app.post('/api/lifecycle/transfers', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const assetId = Number(req.body?.asset_id);
       if (!Number.isInteger(assetId) || assetId <= 0) {
         throw new HttpError(400, 'Valid asset_id is required.');
@@ -100,14 +100,14 @@ export function registerAssetLifecycleRoutes(app: Express): void {
   app.post('/api/lifecycle/transfers/:id/review', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const transferId = Number(req.params.id);
       const existing = await db.queryOne<any>('SELECT * FROM asset_transfer_requests WHERE id = ?', [transferId]);
       if (!existing) throw new HttpError(404, 'Transfer request not found.');
       assertTenantAccess(user, Number(existing.from_company_id), 'transfer');
       assertPermissionInScope(user, 'assets.transfer.approve', { companyId: Number(existing.from_company_id) });
       if (Number(existing.to_company_id) !== Number(existing.from_company_id)) {
-        assertTenantAccess(user, Number(existing.to_company_id), 'destination company');
+        assertTenantAccess(user, Number(existing.to_company_id), 'destination company', { membershipOnly: true });
       }
 
       const decision = String(req.body?.decision || 'APPROVE').toUpperCase() === 'REJECT' ? 'REJECT' : 'APPROVE';
@@ -126,7 +126,7 @@ export function registerAssetLifecycleRoutes(app: Express): void {
   app.post('/api/lifecycle/transfers/:id/dispatch', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const transferId = Number(req.params.id);
       const existing = await db.queryOne<any>('SELECT * FROM asset_transfer_requests WHERE id = ?', [transferId]);
       if (!existing) throw new HttpError(404, 'Transfer request not found.');
@@ -152,7 +152,7 @@ export function registerAssetLifecycleRoutes(app: Express): void {
   app.post('/api/lifecycle/transfers/:id/receive', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const transferId = Number(req.params.id);
       const existing = await db.queryOne<any>('SELECT * FROM asset_transfer_requests WHERE id = ?', [transferId]);
       if (!existing) throw new HttpError(404, 'Transfer request not found.');
@@ -181,7 +181,7 @@ export function registerAssetLifecycleRoutes(app: Express): void {
   app.get('/api/lifecycle/custody-chain', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const scopedCompanyId = resolveTenantCompanyId(user, req.query.company_id, false);
       let sql = `
         SELECT ce.*, a.asset_number, a.name AS asset_name,
@@ -222,7 +222,7 @@ export function registerAssetLifecycleRoutes(app: Express): void {
   app.post('/api/lifecycle/custody/:eventId/acknowledge', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const eventId = Number(req.params.eventId);
       if (!Number.isInteger(eventId) || eventId <= 0) {
         throw new HttpError(400, 'Invalid custody event ID.');
@@ -263,7 +263,7 @@ export function registerAssetLifecycleRoutes(app: Express): void {
   app.get('/api/lifecycle/restructures', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const scopedCompanyId = resolveTenantCompanyId(user, req.query.company_id, false);
       const domainRaw = typeof req.query.asset_domain === 'string' ? req.query.asset_domain.toUpperCase() : '';
       const assetDomain = domainRaw === 'ITAM' || domainRaw === 'EAM' ? domainRaw : null;
@@ -295,7 +295,7 @@ export function registerAssetLifecycleRoutes(app: Express): void {
   app.post('/api/lifecycle/split-quantity', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body?.company_id, true)!;
       const result = await splitAssetQuantity(db, {
         companyId,
@@ -314,7 +314,7 @@ export function registerAssetLifecycleRoutes(app: Express): void {
   app.post('/api/lifecycle/split-value', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body?.company_id, true)!;
       const result = await splitAssetByValue(db, {
         companyId,
@@ -334,7 +334,7 @@ export function registerAssetLifecycleRoutes(app: Express): void {
   app.post('/api/lifecycle/merge', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body?.company_id, true)!;
       const result = await mergeAssets(db, {
         companyId,
@@ -353,7 +353,7 @@ export function registerAssetLifecycleRoutes(app: Express): void {
   app.post('/api/lifecycle/components', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body?.company_id, true)!;
       const action =
         String(req.body?.action || 'ATTACH_COMPONENT').toUpperCase() === 'DETACH_COMPONENT'
@@ -377,7 +377,7 @@ export function registerAssetLifecycleRoutes(app: Express): void {
   app.get('/api/lifecycle/quantity-movements/:assetId', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const assetId = Number(req.params.assetId);
       const asset = await db.queryOne<{ company_id: number }>('SELECT company_id FROM assets WHERE id = ?', [assetId]);
       if (!asset) throw new HttpError(404, 'Asset not found.');
@@ -404,7 +404,7 @@ export function registerAssetLifecycleRoutes(app: Express): void {
   app.get('/api/lifecycle/retirements', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const scopedCompanyId = resolveTenantCompanyId(user, req.query.company_id, false);
       const domainRaw = typeof req.query.asset_domain === 'string' ? req.query.asset_domain.toUpperCase() : '';
       const assetDomain = domainRaw === 'ITAM' || domainRaw === 'EAM' ? domainRaw : null;
@@ -441,7 +441,7 @@ export function registerAssetLifecycleRoutes(app: Express): void {
   app.post('/api/lifecycle/retirements', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body?.company_id, true)!;
       const created = await createRetirementRequest(db, {
         companyId,
@@ -463,7 +463,7 @@ export function registerAssetLifecycleRoutes(app: Express): void {
   app.post('/api/lifecycle/retirements/:id/review', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const requestId = Number(req.params.id);
       if (!Number.isInteger(requestId) || requestId <= 0) {
         throw new HttpError(400, 'Invalid retirement request ID.');
@@ -500,7 +500,7 @@ export function registerAssetLifecycleRoutes(app: Express): void {
   app.get('/api/assets/import-batches', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const scopedCompanyId = resolveTenantCompanyId(user, req.query.company_id, false);
       let sql = `
         SELECT b.*, c.code AS company_code, c.name AS company_name, u.display_name AS actor_name
@@ -524,7 +524,7 @@ export function registerAssetLifecycleRoutes(app: Express): void {
   app.get('/api/assets/import-batches/:id', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const batchId = Number(req.params.id);
       const batch = await db.queryOne<any>('SELECT * FROM asset_import_batches WHERE id = ?', [batchId]);
       if (!batch) throw new HttpError(404, 'Import batch not found.');
@@ -542,7 +542,7 @@ export function registerAssetLifecycleRoutes(app: Express): void {
   app.get('/api/assets/import-batches/:id/exceptions.csv', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const batchId = Number(req.params.id);
       const batch = await db.queryOne<any>('SELECT * FROM asset_import_batches WHERE id = ?', [batchId]);
       if (!batch) throw new HttpError(404, 'Import batch not found.');

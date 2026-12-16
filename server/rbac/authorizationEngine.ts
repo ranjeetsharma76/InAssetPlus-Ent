@@ -18,7 +18,12 @@
  *    protection.
  */
 
-import { AuthenticatedUser, HttpError, InAssetAppId } from '../authHelpers.ts';
+import {
+  AuthenticatedUser,
+  HttpError,
+  InAssetAppId,
+  registerRoutePermissionEvaluator,
+} from '../authHelpers.ts';
 import { filterAllowedAppsByEdition, getServerEditionProfile } from '../../shared/editionProfile.ts';
 import { getActiveDb } from '../database/providerRegistry.ts';
 import { IDatabaseProvider, ITransactionContext } from '../database/types.ts';
@@ -1590,3 +1595,19 @@ export function deriveAllowedAppsFromAuthz(ctx: UserAuthorizationContext | null 
 
   return filterAllowedAppsByEdition(apps, getServerEditionProfile());
 }
+
+// A-01: lets record-level tenant checks (`assertTenantAccess`, `resolveTenantCompanyId`) confirm that
+// the permission the central guard matched for the route also holds in the record's own scope.
+registerRoutePermissionEvaluator((user, permission, scope) =>
+  evaluatePermission(
+    user.authz,
+    {
+      permission,
+      companyId: scope.companyId,
+      siteId: scope.siteId,
+      requiresCompanyWide: scope.requiresCompanyWide,
+      allowSiteScopedWithinCompany: scope.allowSiteScopedWithinCompany,
+    },
+    user
+  ).allowed
+);

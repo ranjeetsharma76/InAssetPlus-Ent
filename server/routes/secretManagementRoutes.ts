@@ -20,7 +20,7 @@ import { ProtectedRecoveryBundle, SecretCategory } from '../secrets/types.ts';
 const ALLOWED_CATEGORIES: SecretCategory[] = ['database', 'smtp', 'api_key', 'ldap_ad', 'custom'];
 
 function assertGlobalAdmin(req: Request, res: Response): AuthenticatedUser | null {
-  const user = (req as any).user as AuthenticatedUser | null | undefined;
+  const user = req.user;
   if (!user) {
     res.status(401).json({ error: 'Authentication required.' });
     return null;

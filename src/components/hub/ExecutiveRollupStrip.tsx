@@ -249,14 +249,6 @@ export const ExecutiveRollupStrip: React.FC<ExecutiveRollupStripProps> = ({
             <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-blue-600 dark:text-blue-400 whitespace-nowrap">
               {rollup.totals.itamCount} <span className="text-xs font-normal text-slate-500">IT units</span>
             </div>
-            {userDeviceRatioText && userDeviceRatioText !== '—' && (
-              <span
-                className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-200 dark:border-cyan-800/70 text-cyan-700 dark:text-cyan-300 whitespace-nowrap"
-                title="Active employees to end-user compute devices ratio"
-              >
-                User : Device {userDeviceRatioText}
-              </span>
-            )}
           </div>
           <div className="mt-2 flex items-center justify-between flex-wrap gap-x-2 gap-y-1 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
             <span className="whitespace-nowrap">{rollup.itam.allocatedSeats}/{rollup.itam.totalSeats} SAM seats</span>

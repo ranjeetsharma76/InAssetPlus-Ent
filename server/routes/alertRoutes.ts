@@ -360,7 +360,7 @@ export function registerAlertRoutes(app: Express) {
   app.get('/api/alerts/unified', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const scopedCompanyId = resolveTenantCompanyId(currentUser, req.query.company_id, false);
       const asOf = normalizeAsOfDate(typeof req.query.as_of_date === 'string' ? req.query.as_of_date : undefined);
       const rawDomain = typeof req.query.domain === 'string' ? req.query.domain.toUpperCase() : '';
@@ -453,7 +453,7 @@ export function registerAlertRoutes(app: Express) {
   // =========================================================================
   app.get('/api/alerts/badge-summary', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const scopedCompanyId = resolveTenantCompanyId(currentUser, req.query.company_id, false);
       const asOf = normalizeAsOfDate(typeof req.query.as_of_date === 'string' ? req.query.as_of_date : undefined);
       const rawDomain = typeof req.query.domain === 'string' ? req.query.domain.toUpperCase() : '';
@@ -476,7 +476,7 @@ export function registerAlertRoutes(app: Express) {
   // =========================================================================
   app.get('/api/alerts/action-centre', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const requestedCompanyId = req.query.company_id;
       const result = await getUnifiedActionCentre({
         db: getActiveDb(),
@@ -499,7 +499,7 @@ export function registerAlertRoutes(app: Express) {
   // =========================================================================
   app.get('/api/alerts/module-dashboards', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const result = await getModuleDashboardSnapshot({
         db: getActiveDb(),
         currentUser,
@@ -517,7 +517,7 @@ export function registerAlertRoutes(app: Express) {
   // =========================================================================
   app.get('/api/alerts/scheduler-status', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const scopedCompanyId = resolveTenantCompanyId(currentUser, req.query.company_id, false);
       res.json(await getAlertSchedulerStatus(scopedCompanyId));
     } catch (err) {
@@ -527,7 +527,7 @@ export function registerAlertRoutes(app: Express) {
 
   app.post('/api/alerts/evaluate', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       assertCanTriageAlerts(currentUser);
       const scopedCompanyId = resolveTenantCompanyId(currentUser, req.body?.company_id ?? req.query.company_id, false);
       const asOf = normalizeAsOfDate(req.body?.as_of_date || (typeof req.query.as_of_date === 'string' ? req.query.as_of_date : undefined));
@@ -555,7 +555,7 @@ export function registerAlertRoutes(app: Express) {
   app.get('/api/alerts/:id/audit', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const alertId = Number(req.params.id);
       if (!Number.isFinite(alertId) || alertId <= 0) {
         return res.status(400).json({ error: 'Invalid alert ID' });
@@ -610,7 +610,7 @@ export function registerAlertRoutes(app: Express) {
   app.post('/api/alerts/:id/notes', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       assertCanTriageAlerts(currentUser);
       const alertId = Number(req.params.id);
       const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
@@ -659,7 +659,7 @@ export function registerAlertRoutes(app: Express) {
   app.patch('/api/alerts/:id/triage', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       assertCanTriageAlerts(currentUser);
       const alertId = Number(req.params.id);
       if (!Number.isFinite(alertId) || alertId <= 0) {
@@ -919,7 +919,7 @@ export function registerAlertRoutes(app: Express) {
   app.post('/api/alerts/bulk-triage', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       assertCanTriageAlerts(currentUser);
 
       const rawIds: number[] = Array.isArray(req.body?.alert_ids)
@@ -1050,7 +1050,7 @@ export function registerAlertRoutes(app: Express) {
   // =========================================================================
   async function getUnifiedAlertsExportRows(req: Request) {
     const activeDb = getActiveDb();
-    const currentUser: AuthenticatedUser = (req as any).user;
+    const currentUser: AuthenticatedUser = req.user!;
     const scopedCompanyId = resolveTenantCompanyId(currentUser, req.query.company_id, false);
     const asOf = normalizeAsOfDate(typeof req.query.as_of_date === 'string' ? req.query.as_of_date : undefined);
     const rawDomain = typeof req.query.domain === 'string' ? req.query.domain.toUpperCase() : '';
@@ -1161,7 +1161,7 @@ export function registerAlertRoutes(app: Express) {
   app.get('/api/alerts/maintenance-lifecycle', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const scopedCompanyId = resolveTenantCompanyId(currentUser, req.query.company_id, false);
       const asOf = normalizeAsOfDate(typeof req.query.as_of_date === 'string' ? req.query.as_of_date : undefined);
       const includeSnoozed = req.query.include_snoozed === 'true';
@@ -1266,7 +1266,7 @@ export function registerAlertRoutes(app: Express) {
   app.post('/api/alerts/snooze', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       assertCanTriageAlerts(currentUser);
       const { asset_id, alert_type, days = 30 } = req.body;
       if (!asset_id || !alert_type) {
@@ -1330,7 +1330,7 @@ export function registerAlertRoutes(app: Express) {
   app.post('/api/alerts/unsnooze', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       assertCanTriageAlerts(currentUser);
       const { asset_id, alert_type } = req.body;
       if (!asset_id || !alert_type) {

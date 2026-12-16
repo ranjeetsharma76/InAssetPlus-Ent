@@ -32,6 +32,7 @@ import {
   submitCapexPlan,
   toggleBudgetTargetLock,
 } from './services/capexBudgetControlService.ts';
+import { assertReferenceInCompany, assertVendorInScope } from './security/referenceIntegrity.ts';
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -153,7 +154,7 @@ export function registerBudgetRoutes(app: Express) {
   app.get('/api/budget/forecast', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(
         user,
         req.query.company_id ? Number(req.query.company_id) : undefined,
@@ -340,7 +341,7 @@ export function registerBudgetRoutes(app: Express) {
 
       const reclaimRow = (await activeDb.queryOne<{ cnt: number; savings: number }>(
         `
-          SELECT COUNT(*) AS cnt, COALESCE(SUM(l.unit_cost), 0) AS savings
+          SELECT COUNT(*) AS cnt, ROUND(COALESCE(SUM(l.unit_cost), 0), 4) AS savings
           FROM itam_software_allocations a
           JOIN itam_software_licenses l ON l.id = a.license_id
           WHERE a.status = 'RECLAIM_CANDIDATE' ${byCompany('a')}
@@ -537,7 +538,7 @@ export function registerBudgetRoutes(app: Express) {
       const eamWoStats = (await activeDb.queryOne<{ total_wo_spend: number; wo_count: number }>(
         `
           SELECT
-            COALESCE(SUM(labor_cost + parts_cost), 0) AS total_wo_spend,
+            ROUND(COALESCE(SUM(labor_cost + parts_cost), 0), 4) AS total_wo_spend,
             COUNT(*) AS wo_count
           FROM eam_work_orders
           WHERE 1=1 ${companyId !== null ? 'AND company_id = ?' : ''}
@@ -547,7 +548,7 @@ export function registerBudgetRoutes(app: Express) {
 
       const sparePartsReplenish = (await activeDb.queryOne<{ baseline_mro: number }>(
         `
-          SELECT COALESCE(SUM(reorder_point * unit_cost), 0) AS baseline_mro
+          SELECT ROUND(COALESCE(SUM(reorder_point * unit_cost), 0), 4) AS baseline_mro
           FROM eam_spare_parts
           WHERE 1=1 ${companyId !== null ? 'AND company_id = ?' : ''}
         `,
@@ -992,7 +993,7 @@ export function registerBudgetRoutes(app: Express) {
   app.get('/api/budget/targets', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(
         user,
         req.query.company_id ? Number(req.query.company_id) : undefined,
@@ -1021,7 +1022,7 @@ export function registerBudgetRoutes(app: Express) {
   app.post('/api/budget/targets', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       assertPermissionInScope(user, 'budget.targets.manage', { requiresCompanyWide: true });
       const companyId = resolveTenantCompanyId(
         user,
@@ -1091,7 +1092,7 @@ export function registerBudgetRoutes(app: Express) {
   app.get('/api/budget/items', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(
         user,
         req.query.company_id ? Number(req.query.company_id) : undefined,
@@ -1121,7 +1122,7 @@ export function registerBudgetRoutes(app: Express) {
   app.post('/api/budget/items', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       assertPermissionInScope(user, 'budget.items.create', { requiresCompanyWide: true });
       const companyId = resolveTenantCompanyId(
         user,
@@ -1163,6 +1164,10 @@ export function registerBudgetRoutes(app: Express) {
       const description = req.body.description ? String(req.body.description).trim() : null;
       const departmentId = req.body.department_id ? Number(req.body.department_id) : null;
       const siteId = req.body.site_id ? Number(req.body.site_id) : null;
+      // A-05: linked records must belong to the same legal entity
+      await assertReferenceInCompany(activeDb, 'departments', req.body.department_id, Number(companyId), 'department');
+      await assertReferenceInCompany(activeDb, 'sites', req.body.site_id, Number(companyId), 'site');
+      await assertVendorInScope(activeDb, req.body.vendor_id, Number(companyId));
       const vendorId = req.body.vendor_id ? Number(req.body.vendor_id) : null;
       const notes = req.body.notes ? String(req.body.notes).trim() : null;
       const now = new Date().toISOString();
@@ -1195,14 +1200,14 @@ export function registerBudgetRoutes(app: Express) {
   app.put('/api/budget/items/:id', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       assertPermissionInScope(user, 'budget.items.update', { requiresCompanyWide: true });
       const id = Number(req.params.id);
       const existing = await activeDb.queryOne<any>('SELECT * FROM budget_forecast_items WHERE id = ?', [id]);
       if (!existing) {
         return res.status(404).json({ error: 'Forecast item not found.' });
       }
-      assertTenantAccess(user, existing.company_id, 'forecast item');
+      assertTenantAccess(user, existing.company_id, 'forecast item', { siteId: existing.site_id });
 
       const assetDomain = String(req.body.asset_domain || existing.asset_domain).toUpperCase();
       const expenseType = String(req.body.expense_type || existing.expense_type).toUpperCase();
@@ -1220,6 +1225,10 @@ export function registerBudgetRoutes(app: Express) {
       const amount = round2(unitCost * quantity);
       const category = String(req.body.category || existing.category).trim().toUpperCase();
       const description = req.body.description !== undefined ? (String(req.body.description).trim() || null) : existing.description;
+      // A-05: linked records must belong to the same legal entity
+      if (req.body.department_id !== undefined) await assertReferenceInCompany(activeDb, 'departments', req.body.department_id, Number(existing.company_id), 'department');
+      if (req.body.site_id !== undefined) await assertReferenceInCompany(activeDb, 'sites', req.body.site_id, Number(existing.company_id), 'site');
+      if (req.body.vendor_id !== undefined) await assertVendorInScope(activeDb, req.body.vendor_id, Number(existing.company_id));
       const departmentId = req.body.department_id !== undefined ? (req.body.department_id ? Number(req.body.department_id) : null) : existing.department_id;
       const siteId = req.body.site_id !== undefined ? (req.body.site_id ? Number(req.body.site_id) : null) : existing.site_id;
       const vendorId = req.body.vendor_id !== undefined ? (req.body.vendor_id ? Number(req.body.vendor_id) : null) : existing.vendor_id;
@@ -1254,14 +1263,14 @@ export function registerBudgetRoutes(app: Express) {
   app.delete('/api/budget/items/:id', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       assertPermissionInScope(user, 'budget.items.delete', { requiresCompanyWide: true });
       const id = Number(req.params.id);
       const existing = await activeDb.queryOne<any>('SELECT * FROM budget_forecast_items WHERE id = ?', [id]);
       if (!existing) {
         return res.status(404).json({ error: 'Forecast item not found.' });
       }
-      assertTenantAccess(user, existing.company_id, 'forecast item');
+      assertTenantAccess(user, existing.company_id, 'forecast item', { siteId: existing.site_id });
 
       await activeDb.execute('DELETE FROM budget_forecast_items WHERE id = ?', [id]);
       res.json({ success: true, id });
@@ -1276,7 +1285,7 @@ export function registerBudgetRoutes(app: Express) {
   app.get('/api/budget/capex-plans', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const rows = await listCapexPlans(activeDb, companyId, {
         assetDomain: req.query.asset_domain ? String(req.query.asset_domain).toUpperCase() : undefined,
@@ -1291,9 +1300,13 @@ export function registerBudgetRoutes(app: Express) {
   app.post('/api/budget/capex-plans', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       assertPermissionInScope(user, 'budget.items.create', { requiresCompanyWide: true });
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
+      // A-05: linked records must belong to the same legal entity
+      await assertReferenceInCompany(activeDb, 'departments', req.body.department_id, Number(companyId), 'department');
+      await assertReferenceInCompany(activeDb, 'cost_centers', req.body.cost_center_id, Number(companyId), 'cost centre');
+      await assertReferenceInCompany(activeDb, 'sites', req.body.site_id, Number(companyId), 'site');
       const created = await createCapexPlan(activeDb, {
         companyId,
         title: String(req.body.title || ''),
@@ -1325,12 +1338,12 @@ export function registerBudgetRoutes(app: Express) {
   app.post('/api/budget/capex-plans/:id/submit', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       assertPermissionInScope(user, 'budget.items.update', { requiresCompanyWide: true });
       const planId = Number(req.params.id);
       const existing = await activeDb.queryOne<any>('SELECT company_id FROM capex_plans WHERE id = ?', [planId]);
       if (!existing) return res.status(404).json({ error: 'CAPEX plan not found.' });
-      assertTenantAccess(user, existing.company_id, 'CAPEX plan');
+      assertTenantAccess(user, existing.company_id, 'CAPEX plan', { siteId: existing.site_id });
 
       const result = await submitCapexPlan(activeDb, {
         companyId: Number(existing.company_id),
@@ -1346,12 +1359,12 @@ export function registerBudgetRoutes(app: Express) {
   app.post('/api/budget/capex-plans/:id/review', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       assertPermissionInScope(user, 'budget.targets.manage', { requiresCompanyWide: true });
       const planId = Number(req.params.id);
       const existing = await activeDb.queryOne<any>('SELECT company_id FROM capex_plans WHERE id = ?', [planId]);
       if (!existing) return res.status(404).json({ error: 'CAPEX plan not found.' });
-      assertTenantAccess(user, existing.company_id, 'CAPEX plan');
+      assertTenantAccess(user, existing.company_id, 'CAPEX plan', { siteId: existing.site_id });
 
       const result = await reviewCapexPlan(activeDb, {
         companyId: Number(existing.company_id),
@@ -1371,7 +1384,7 @@ export function registerBudgetRoutes(app: Express) {
   app.get('/api/budget/control-summary', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const summary = await computeBudgetControlSummary(
         activeDb,
@@ -1387,7 +1400,7 @@ export function registerBudgetRoutes(app: Express) {
   app.get('/api/budget/multi-year-rollup', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const rollup = await computeMultiYearCapexRollup(
         activeDb,
@@ -1404,7 +1417,7 @@ export function registerBudgetRoutes(app: Express) {
   app.get('/api/budget/commitments', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const rows = await listBudgetCommitments(
         activeDb,
@@ -1420,7 +1433,7 @@ export function registerBudgetRoutes(app: Express) {
   app.get('/api/budget/revisions', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const rows = await listBudgetRevisions(
         activeDb,
@@ -1436,7 +1449,7 @@ export function registerBudgetRoutes(app: Express) {
   app.post('/api/budget/revisions', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       assertPermissionInScope(user, 'budget.targets.manage', { requiresCompanyWide: true });
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
       const result = await applyBudgetRevision(activeDb, {
@@ -1459,12 +1472,12 @@ export function registerBudgetRoutes(app: Express) {
   app.post('/api/budget/targets/:id/lock', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       assertPermissionInScope(user, 'budget.targets.manage', { requiresCompanyWide: true });
       const targetId = Number(req.params.id);
       const existing = await activeDb.queryOne<any>('SELECT company_id FROM budget_targets WHERE id = ?', [targetId]);
       if (!existing) return res.status(404).json({ error: 'Budget target not found.' });
-      assertTenantAccess(user, existing.company_id, 'budget target');
+      assertTenantAccess(user, existing.company_id, 'budget target', { siteId: existing.site_id });
 
       const result = await toggleBudgetTargetLock(activeDb, {
         companyId: Number(existing.company_id),

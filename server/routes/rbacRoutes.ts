@@ -120,7 +120,7 @@ export function registerRbacRoutes(app: Express) {
   // =========================================================================
   app.get('/api/rbac/my-context', async (req: Request, res: Response) => {
     try {
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       if (!user?.authz) {
         return res.status(401).json({ error: 'Authentication required.' });
       }
@@ -154,7 +154,7 @@ export function registerRbacRoutes(app: Express) {
   // =========================================================================
   app.get('/api/rbac/permissions', async (req: Request, res: Response) => {
     try {
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const db = getActiveDb();
       const rows = await db.queryAll<any>(
         `SELECT id, code, module, resource, action, name, description,
@@ -233,7 +233,7 @@ export function registerRbacRoutes(app: Express) {
 
   app.get('/api/rbac/roles/:id', async (req: Request, res: Response) => {
     try {
-      const actor = (req as any).user as AuthenticatedUser;
+      const actor = req.user!;
       const roleId = Number(req.params.id);
       if (!Number.isInteger(roleId) || roleId <= 0) {
         return res.status(400).json({ error: 'Invalid role ID' });
@@ -296,7 +296,7 @@ export function registerRbacRoutes(app: Express) {
 
   app.post('/api/rbac/roles', async (req: Request, res: Response) => {
     try {
-      const actor = (req as any).user as AuthenticatedUser;
+      const actor = req.user!;
       const { code, name, description, scope_level = 'COMPANY', permissions = [], hierarchy_rank } = req.body || {};
 
       const cleanCode = String(code || '')
@@ -404,7 +404,7 @@ export function registerRbacRoutes(app: Express) {
 
   app.post('/api/rbac/roles/:id/clone', async (req: Request, res: Response) => {
     try {
-      const actor = (req as any).user as AuthenticatedUser;
+      const actor = req.user!;
       const sourceRoleId = Number(req.params.id);
       const { code, name, description } = req.body || {};
       if (!Number.isInteger(sourceRoleId) || sourceRoleId <= 0) {
@@ -505,7 +505,7 @@ export function registerRbacRoutes(app: Express) {
 
   app.put('/api/rbac/roles/:id', async (req: Request, res: Response) => {
     try {
-      const actor = (req as any).user as AuthenticatedUser;
+      const actor = req.user!;
       const roleId = Number(req.params.id);
       if (!Number.isInteger(roleId) || roleId <= 0) {
         return res.status(400).json({ error: 'Invalid role ID' });
@@ -609,7 +609,7 @@ export function registerRbacRoutes(app: Express) {
 
   app.delete('/api/rbac/roles/:id', async (req: Request, res: Response) => {
     try {
-      const actor = (req as any).user as AuthenticatedUser;
+      const actor = req.user!;
       const roleId = Number(req.params.id);
       if (!Number.isInteger(roleId) || roleId <= 0) {
         return res.status(400).json({ error: 'Invalid role ID' });
@@ -662,7 +662,7 @@ export function registerRbacRoutes(app: Express) {
   // =========================================================================
   app.get('/api/rbac/users/:userId/assignments', async (req: Request, res: Response) => {
     try {
-      const actor = (req as any).user as AuthenticatedUser;
+      const actor = req.user!;
       const targetUserId = Number(req.params.userId);
       if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
         return res.status(400).json({ error: 'Invalid user ID' });
@@ -782,7 +782,7 @@ export function registerRbacRoutes(app: Express) {
 
   app.post('/api/rbac/assignments', async (req: Request, res: Response) => {
     try {
-      const actor = (req as any).user as AuthenticatedUser;
+      const actor = req.user!;
       const {
         user_id,
         role_id,
@@ -910,7 +910,7 @@ export function registerRbacRoutes(app: Express) {
 
   app.post('/api/rbac/assignments/:id/revoke', async (req: Request, res: Response) => {
     try {
-      const actor = (req as any).user as AuthenticatedUser;
+      const actor = req.user!;
       const assignmentId = Number(req.params.id);
       if (!Number.isInteger(assignmentId) || assignmentId <= 0) {
         return res.status(400).json({ error: 'Invalid assignment ID' });
@@ -989,7 +989,7 @@ export function registerRbacRoutes(app: Express) {
   // =========================================================================
   app.get('/api/rbac/access-review', async (req: Request, res: Response) => {
     try {
-      const actor = (req as any).user as AuthenticatedUser;
+      const actor = req.user!;
       const db = getActiveDb();
       const nowIso = new Date().toISOString();
 
@@ -1078,7 +1078,7 @@ export function registerRbacRoutes(app: Express) {
   // =========================================================================
   app.get('/api/rbac/audit-events', async (req: Request, res: Response) => {
     try {
-      const actor = (req as any).user as AuthenticatedUser;
+      const actor = req.user!;
       const db = getActiveDb();
       const limit = Math.min(Math.max(Number(req.query.limit || 100), 1), 500);
       const isGlobal = Boolean(actor.authz?.isGlobalAdmin);
@@ -1136,7 +1136,7 @@ export function registerRbacRoutes(app: Express) {
   // =========================================================================
   app.get('/api/rbac/workflow-delegations', async (req: Request, res: Response) => {
     try {
-      const actor = (req as any).user as AuthenticatedUser;
+      const actor = req.user!;
       const db = getActiveDb();
       const rows = await db.queryAll<any>(
         `SELECT d.*,
@@ -1171,7 +1171,7 @@ export function registerRbacRoutes(app: Express) {
 
   app.post('/api/rbac/workflow-delegations', async (req: Request, res: Response) => {
     try {
-      const actor = (req as any).user as AuthenticatedUser;
+      const actor = req.user!;
       const {
         delegate_user_id,
         permission_code,
@@ -1284,7 +1284,7 @@ export function registerRbacRoutes(app: Express) {
 
   app.post('/api/rbac/workflow-delegations/:id/revoke', async (req: Request, res: Response) => {
     try {
-      const actor = (req as any).user as AuthenticatedUser;
+      const actor = req.user!;
       const delegationId = Number(req.params.id);
       if (!Number.isInteger(delegationId) || delegationId <= 0) {
         return res.status(400).json({ error: 'Invalid delegation ID' });

@@ -1068,7 +1068,7 @@ export const BudgetForecastView: React.FC<BudgetForecastViewProps> = ({
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
-                  InAsset Finance Book Reconciliation ({domain === 'ALL' ? 'Consolidated Fleet' : `${domain} Owned Fleet`})
+                  AssetPlus Finance Book Reconciliation ({domain === 'ALL' ? 'Consolidated Fleet' : `${domain} Owned Fleet`})
                 </h3>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/80 dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300">
                   {finRec?.owned_fleet_count ?? 0} Capitalized Owned Assets
@@ -1590,7 +1590,7 @@ export const BudgetForecastView: React.FC<BudgetForecastViewProps> = ({
         isOpen={printModalOpen}
         onClose={() => setPrintModalOpen(false)}
         forecast={forecast}
-        companyName={currentUser.company_name || 'InAsset Enterprise'}
+        companyName={currentUser.company_name || 'AssetPlus Enterprise'}
         generatedBy={currentUser.display_name || currentUser.username}
       />
     </div>

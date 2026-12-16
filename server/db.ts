@@ -219,7 +219,7 @@ export function initDatabase() {
           contact_email = 'india.asset@intevaproducts.com',
           contact_phone = '+91 80 6677 8899',
           website = 'https://www.intevaproducts.com',
-          logo_url = COALESCE(logo_url, '/inteva-logo.png'),
+          logo_url = COALESCE(logo_url, '/assetplus-logo-light.png'),
           industry = 'Automotive Systems & Component Manufacturing'
       WHERE code = 'ACME' OR id = 1;
     `).run();
@@ -877,7 +877,7 @@ export function initDatabase() {
     if (!existingSettings || existingSettings.count === 0) {
       db.prepare(`
         INSERT INTO system_security_settings (id, session_timeout_minutes, min_password_length, require_special_char, max_failed_logins, lockout_duration_minutes, emergency_maintenance_mode, updated_at)
-        VALUES (1, 60, 8, 1, 5, 15, 0, ?)
+        VALUES (1, 60, 12, 1, 5, 15, 0, ?)
       `).run(new Date().toISOString());
     }
 

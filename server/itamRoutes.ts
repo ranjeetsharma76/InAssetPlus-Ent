@@ -3,6 +3,7 @@
  * Hardware Asset Profiles, Software License Pools & Reclamation,
  * Employee Onboarding/Offboarding Workflows, and IT Incident Linking
  */
+import { assertReferenceInCompany, assertVendorInScope } from './security/referenceIntegrity.ts';
 import { Express, Request, Response } from 'express';
 import { getActiveDb } from './database/providerRegistry.ts';
 import { ITransactionContext } from './database/types.ts';
@@ -28,6 +29,7 @@ import {
   upsertSamReclamationPolicy,
 } from './services/itamEnterpriseService.ts';
 import { appendAuditLog } from './services/auditLedgerService.ts';
+import { queryListPage, readListPage } from './utils/listPaging.ts';
 
 async function nextItamCode(
   dbCtx: ITransactionContext,
@@ -84,10 +86,10 @@ export function registerItamRoutes(app: Express) {
   app.get('/api/itam/hardware', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, false);
-      const rows = await activeDb.queryAll(
-        `
+      const rows = await queryListPage(activeDb, res, readListPage(req.query), {
+        selectSql: `
           SELECT
             a.id, a.company_id, a.asset_number, a.asset_tag, a.name, a.serial_number,
             a.manufacturer, a.model, a.hostname, a.status, a.ownership_type, a.purchase_order_number as po_number, a.acquisition_date,
@@ -109,10 +111,10 @@ export function registerItamRoutes(app: Express) {
           LEFT JOIN vendors v ON v.id = a.acquisition_vendor_id
           LEFT JOIN stockrooms sr ON sr.id = a.stockroom_id
           WHERE a.asset_domain = 'ITAM' ${companyId ? 'AND a.company_id = ?' : ''}
-          ORDER BY a.id DESC
         `,
-        companyId ? [companyId] : []
-      );
+        params: companyId ? [companyId] : [],
+        orderBy: 'a.id DESC',
+      });
       res.json(rows);
     } catch (err) {
       handleRouteError(res, err, 'Failed to fetch ITAM hardware register');
@@ -123,11 +125,11 @@ export function registerItamRoutes(app: Express) {
   app.put('/api/itam/hardware/:assetId', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const assetId = Number(req.params.assetId);
       const asset = await activeDb.queryOne<any>('SELECT * FROM assets WHERE id = ?', [assetId]);
       if (!asset) return res.status(404).json({ error: 'Asset not found' });
-      assertTenantAccess(user, asset.company_id, 'IT asset');
+      assertTenantAccess(user, asset.company_id, 'IT asset', { siteId: asset.site_id });
       if (String(asset.asset_domain || 'ITAM').toUpperCase() !== 'ITAM') {
         return res.status(400).json({ error: 'Target asset belongs to EAM domain and cannot be managed as ITAM hardware.' });
       }
@@ -153,6 +155,14 @@ export function registerItamRoutes(app: Express) {
         ownership_type === 'OWNED' || ownership_type === 'LEASED' || ownership_type === 'RENTED'
           ? ownership_type
           : undefined;
+
+      // A-05: linked stockroom and contract must belong to the asset's own legal entity
+      if (stockroom_id !== undefined) {
+        await assertReferenceInCompany(activeDb, 'stockrooms', stockroom_id, Number(asset.company_id), 'stockroom');
+      }
+      if (contract_id !== undefined) {
+        await assertReferenceInCompany(activeDb, 'contracts', contract_id, Number(asset.company_id), 'contract');
+      }
 
       const now = new Date().toISOString();
       await activeDb.withTransaction(async (tx) => {
@@ -234,7 +244,7 @@ export function registerItamRoutes(app: Express) {
   app.get('/api/itam/software', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, false);
       const params = companyId ? [companyId] : [];
 
@@ -279,7 +289,7 @@ export function registerItamRoutes(app: Express) {
   app.post('/api/itam/software', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
       const {
         software_name,
@@ -297,6 +307,9 @@ export function registerItamRoutes(app: Express) {
       if (!software_name || !publisher) {
         return res.status(400).json({ error: 'software_name and publisher are required' });
       }
+      // A-05: linked records must belong to the same legal entity
+      await assertVendorInScope(activeDb, vendor_id, Number(companyId));
+      await assertReferenceInCompany(activeDb, 'contracts', contract_id, Number(companyId), 'contract');
       const now = new Date().toISOString();
 
       const created = await activeDb.withTransaction(async (tx) => {
@@ -338,14 +351,14 @@ export function registerItamRoutes(app: Express) {
   app.post('/api/itam/software/:id/allocate', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const licenseId = Number(req.params.id);
       const { employee_id, hardware_asset_id = null } = req.body;
       const lic = await activeDb.queryOne<any>('SELECT * FROM itam_software_licenses WHERE id = ?', [
         licenseId,
       ]);
       if (!lic) return res.status(404).json({ error: 'Software license not found' });
-      assertTenantAccess(user, lic.company_id, 'software license');
+      assertTenantAccess(user, lic.company_id, 'software license', { siteId: lic.site_id });
       if (!employee_id) return res.status(400).json({ error: 'employee_id is required' });
 
       const emp = await activeDb.queryOne<{ id: number; company_id: number }>(
@@ -416,7 +429,7 @@ export function registerItamRoutes(app: Express) {
   app.post('/api/itam/allocations/:id/reclaim', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const allocId = Number(req.params.id);
       const alloc = await activeDb.queryOne<any>(
         'SELECT * FROM itam_software_allocations WHERE id = ?',
@@ -468,7 +481,7 @@ export function registerItamRoutes(app: Express) {
   app.get('/api/itam/workflows', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, false);
       const rows = await activeDb.queryAll(
         `
@@ -492,7 +505,7 @@ export function registerItamRoutes(app: Express) {
   app.post('/api/itam/workflows', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
       const {
         workflow_type = 'ONBOARDING',
@@ -558,7 +571,7 @@ export function registerItamRoutes(app: Express) {
   app.post('/api/itam/workflows/:id/execute', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const id = Number(req.params.id);
       const wf = await activeDb.queryOne<any>(
         'SELECT * FROM itam_lifecycle_workflows WHERE id = ?',
@@ -725,7 +738,7 @@ export function registerItamRoutes(app: Express) {
   app.get('/api/itam/incidents', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, false);
       const rows = await activeDb.queryAll(
         `
@@ -757,7 +770,7 @@ export function registerItamRoutes(app: Express) {
   app.post('/api/itam/incidents', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
       const {
         asset_id,
@@ -829,11 +842,11 @@ export function registerItamRoutes(app: Express) {
   app.put('/api/itam/incidents/:id', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const id = Number(req.params.id);
       const inc = await activeDb.queryOne<any>('SELECT * FROM itam_incidents WHERE id = ?', [id]);
       if (!inc) return res.status(404).json({ error: 'Incident not found' });
-      assertTenantAccess(user, inc.company_id, 'IT incident');
+      assertTenantAccess(user, inc.company_id, 'IT incident', { siteId: inc.site_id });
 
       const { status, priority, resolution_notes } = req.body;
       const now = new Date().toISOString();
@@ -867,7 +880,7 @@ export function registerItamRoutes(app: Express) {
   app.get('/api/itam/discovery/runs', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const data = await listDiscoveryRuns(activeDb, companyId, Number(req.query.limit || 25));
       res.json(data);
@@ -879,7 +892,7 @@ export function registerItamRoutes(app: Express) {
   app.post('/api/itam/discovery/ingest', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
       const result = await ingestHardwareDiscoveryBatch(activeDb, {
         companyId,
@@ -896,7 +909,7 @@ export function registerItamRoutes(app: Express) {
   app.get('/api/itam/cmdb/relationships', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const assetId = req.query.asset_id ? Number(req.query.asset_id) : undefined;
       const rows = await listCmdbRelationships(activeDb, companyId, assetId);
@@ -909,7 +922,7 @@ export function registerItamRoutes(app: Express) {
   app.post('/api/itam/cmdb/relationships', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
       const created = await createCmdbRelationship(activeDb, {
         companyId,
@@ -929,7 +942,7 @@ export function registerItamRoutes(app: Express) {
   app.delete('/api/itam/cmdb/relationships/:id', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id ?? req.body?.company_id, true)!;
       const out = await deactivateCmdbRelationship(activeDb, companyId, Number(req.params.id), user.id);
       res.json(out);
@@ -941,7 +954,7 @@ export function registerItamRoutes(app: Express) {
   app.get('/api/itam/sam/compliance', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const summary = await computeSamComplianceSummary(activeDb, companyId);
       res.json(summary);
@@ -953,7 +966,7 @@ export function registerItamRoutes(app: Express) {
   app.get('/api/itam/sam/policies', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const rows = await listSamReclamationPolicies(activeDb, companyId);
       res.json(rows);
@@ -965,7 +978,7 @@ export function registerItamRoutes(app: Express) {
   app.post('/api/itam/sam/policies', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
       const saved = await upsertSamReclamationPolicy(activeDb, {
         companyId,
@@ -984,7 +997,7 @@ export function registerItamRoutes(app: Express) {
   app.post('/api/itam/sam/reclamation-scan', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
       const scan = await runIdleLicenseReclamationScan(activeDb, {
         companyId,
@@ -1001,7 +1014,7 @@ export function registerItamRoutes(app: Express) {
   app.post('/api/itam/sam/reclaim-batch', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
       const out = await executeBatchLicenseReclamation(activeDb, {
         companyId,
@@ -1019,7 +1032,7 @@ export function registerItamRoutes(app: Express) {
   app.get('/api/itam/yoy-procurement', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, false);
       const yearsBack = Math.min(10, Math.max(2, Number(req.query.years) || 6));
 

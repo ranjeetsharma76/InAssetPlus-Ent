@@ -163,12 +163,16 @@ test('Stage 4 Pre-Flight 2: Compiled production release bundle stages cleanly an
   assert.ok(fs.existsSync(path.join(stageDir, 'dist', 'public', 'index.html')));
   assert.ok(fs.existsSync(path.join(stageDir, 'package.json')));
   assert.ok(fs.existsSync(path.join(stageDir, 'web.config')));
-  assert.ok(fs.existsSync(path.join(stageDir, 'web.iisnode.config')));
-  assert.ok(fs.existsSync(path.join(stageDir, 'ecosystem.config.cjs')));
-  assert.ok(fs.existsSync(path.join(stageDir, 'scripts', 'install-inasset.ps1')));
+  assert.ok(fs.existsSync(path.join(stageDir, 'INAssetPlus.ps1')));
+  assert.ok(fs.existsSync(path.join(stageDir, 'Install-Prerequisites.ps1')));
+  // Legacy hosting files, the old installer and customer-specific logos are not shipped
+  assert.ok(!fs.existsSync(path.join(stageDir, 'web.iisnode.config')));
+  assert.ok(!fs.existsSync(path.join(stageDir, 'ecosystem.config.cjs')));
+  assert.ok(!fs.existsSync(path.join(stageDir, 'scripts', 'install-inasset.ps1')));
+  assert.ok(!fs.existsSync(path.join(stageDir, 'dist', 'public', 'inteva-logo.png')));
   assert.ok(fs.existsSync(path.join(stageDir, 'release-manifest.json')));
 
-  for (const forbiddenDir of ['src', 'server', 'data', '.aistudio', '.git']) {
+  for (const forbiddenDir of ['src', 'server', 'data', '.aistudio', '.git', '_reference', '_not-for-customers']) {
     assert.ok(
       !fs.existsSync(path.join(stageDir, forbiddenDir)),
       `Forbidden directory "${forbiddenDir}" must not exist in staged production bundle`
@@ -236,8 +240,8 @@ test('Stage 4 Pre-Flight 2: Compiled production release bundle stages cleanly an
     assert.equal(themeJsRes.status, 200, '/theme-init.js must be served with HTTP 200');
     assert.ok(themeJsRes.body.length > 20);
 
-    const logoRes = await httpGet(`${baseUrl}/inteva-logo.png`);
-    assert.equal(logoRes.status, 200, '/inteva-logo.png must be served with HTTP 200');
+    const logoRes = await httpGet(`${baseUrl}/assetplus-logo-light.png`);
+    assert.equal(logoRes.status, 200, '/assetplus-logo-light.png must be served with HTTP 200');
 
     // Private backend, configs, manifests, and dotfiles MUST return 404 (never leak and never SPA-fallback 200)
     const blockedPaths = [

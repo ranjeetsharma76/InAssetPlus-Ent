@@ -8,8 +8,17 @@
   runtime dependency manifests, IIS/PM2 deployment configuration, and the Windows
   installer script into a clean staging directory.
 
+  The package root holds INAssetPlus.ps1 / INAssetPlus.cmd: copy the folder (or the .zip made with
+  -Zip) to the server and run INAssetPlus.cmd as Administrator.
+
+  -IncludeDependencies  installs production node_modules into the package so the server needs no
+                        internet access (offline / air-gapped install).
+  -IncludePrerequisites  downloads the Node.js, URL Rewrite and ARR installers into the package
+                        (prerequisites folder) so the server needs no internet for those either.
+  -Zip                  also writes AssetPlus-<version>-<edition>.zip next to the package folder.
+
   Strictly excludes and asserts absence of:
-    - src/, server/, data/, .aistudio/, .git/
+    - src/, server/, data/, .aistudio/, .git/, _reference/, _not-for-customers/
     - .env files, *.key, *.pem, *.sqlite*, *.db, *.inasset-backup, .demo-credentials*
 #>
 [CmdletBinding()]
@@ -17,6 +26,9 @@ param(
   [ValidateSet('STANDARD', 'MIDMARKET', 'ENTERPRISE')]
   [string]$Edition = 'ENTERPRISE',
   [switch]$SkipBuild,
+  [switch]$IncludeDependencies,
+  [switch]$IncludePrerequisites,
+  [switch]$Zip,
   [string]$OutDir = ''
 )
 
@@ -77,8 +89,6 @@ $RuntimeRootFiles = @(
   'package.json',
   'package-lock.json',
   'web.config',
-  'web.iisnode.config',
-  'ecosystem.config.cjs',
   '.env.example',
   'IIS_DEPLOYMENT_GUIDE.md'
 )
@@ -90,31 +100,68 @@ foreach ($RelFile in $RuntimeRootFiles) {
 }
 
 # 3. Copy Windows host installer & setup token helper scripts
-$InstallerSrc = Join-Path $RepoRoot 'scripts\install-inasset.ps1'
-if (-not (Test-Path -LiteralPath $InstallerSrc)) {
-  throw "Missing installer script at $InstallerSrc"
-}
-Copy-Item -LiteralPath $InstallerSrc -Destination (Join-Path $TargetDir 'scripts\install-inasset.ps1') -Force
 $IssueTokenSrc = Join-Path $RepoRoot 'scripts\issue-setup-token.mjs'
 if (Test-Path -LiteralPath $IssueTokenSrc) {
   Copy-Item -LiteralPath $IssueTokenSrc -Destination (Join-Path $TargetDir 'scripts\issue-setup-token.mjs') -Force
+}
+# Break-glass password / two-step reset without email (npm run access:recover)
+$AccessRecoverySrc = Join-Path $RepoRoot 'scripts\issue-access-recovery.mjs'
+if (-not (Test-Path -LiteralPath $AccessRecoverySrc)) {
+  throw "Missing access recovery script at $AccessRecoverySrc"
+}
+Copy-Item -LiteralPath $AccessRecoverySrc -Destination (Join-Path $TargetDir 'scripts\issue-access-recovery.mjs') -Force
+
+# One-step installer at the package root
+foreach ($InstallerFile in @('INAssetPlus.ps1', 'INAssetPlus.cmd', 'Install-Prerequisites.ps1', 'INSTALL.txt')) {
+  $InstallerPath = Join-Path $RepoRoot $InstallerFile
+  if (-not (Test-Path -LiteralPath $InstallerPath)) {
+    throw "Missing installer $InstallerPath"
+  }
+  Copy-Item -LiteralPath $InstallerPath -Destination (Join-Path $TargetDir $InstallerFile) -Force
+}
+
+# Optional: bundle production dependencies for servers without internet access
+if ($IncludeDependencies) {
+  Write-Host "[Package] Installing production dependencies into the package (npm ci --omit=dev)..."
+  Push-Location $TargetDir
+  try {
+    & npm ci --omit=dev --no-audit --no-fund --loglevel=error
+    if ($LASTEXITCODE -ne 0) {
+      throw "npm ci failed with exit code $LASTEXITCODE"
+    }
+  } finally {
+    Pop-Location
+  }
+}
+
+# Optional: bundle prerequisite installers (Node.js, IIS URL Rewrite, ARR)
+if ($IncludePrerequisites) {
+  Write-Host "[Package] Downloading prerequisite installers into the package..."
+  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $TargetDir 'Install-Prerequisites.ps1') -DownloadOnly -PrerequisitePath (Join-Path $TargetDir 'prerequisites')
+  if ($LASTEXITCODE -ne 0) {
+    throw "Downloading prerequisites failed with exit code $LASTEXITCODE"
+  }
 }
 
 # 4. Write release metadata
 $PkgJson = Get-Content -LiteralPath (Join-Path $RepoRoot 'package.json') -Raw | ConvertFrom-Json
 $Manifest = [ordered]@{
   application  = 'AssetPlus Enterprise'
+  version      = $PkgJson.version
   edition      = $NormalizedEdition
   packagedAt   = (Get-Date).ToUniversalTime().ToString('o')
   nodeEngines  = $PkgJson.engines.node
   entrypoint   = 'dist/server.js'
   publicRoot   = 'dist/public'
-  installScript = 'scripts/install-inasset.ps1'
+  installScript = 'INAssetPlus.ps1'
+  includesDependencies = [bool]$IncludeDependencies
+  includesPrerequisites = [bool]$IncludePrerequisites
 }
 $Manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $TargetDir 'release-manifest.json') -Encoding UTF8
 
 # 5. Strict runtime hygiene verification
-$ForbiddenDirs = @('src', 'server', 'data', '.aistudio', '.git', 'node_modules', 'docs', 'shared')
+$ForbiddenDirs = @('src', 'server', 'data', '.aistudio', '.git', 'docs', 'shared', '_reference', '_not-for-customers', 'archive', 'extracted_docs')
+if (-not $IncludeDependencies) { $ForbiddenDirs += 'node_modules' }
 foreach ($DirName in $ForbiddenDirs) {
   $CheckDir = Join-Path $TargetDir $DirName
   if (Test-Path -LiteralPath $CheckDir) {
@@ -136,8 +183,16 @@ $ForbiddenPatterns = @(
   '^server\.ts$'
 )
 
+# Customer-specific branding never ships in the generic package (customers upload their own logo)
+$CustomerBranding = @(Get-ChildItem -LiteralPath (Join-Path $TargetDir 'public') -Recurse -File -Filter 'inteva-*' -ErrorAction SilentlyContinue)
+$CustomerBranding += @(Get-ChildItem -LiteralPath (Join-Path $TargetDir 'dist\public') -Recurse -File -Filter 'inteva-*' -ErrorAction SilentlyContinue)
+foreach ($BrandFile in $CustomerBranding) { Remove-Item -LiteralPath $BrandFile.FullName -Force }
+
 $AllPackagedFiles = Get-ChildItem -LiteralPath $TargetDir -Recurse -File -Force
+$NodeModulesPrefix = (Join-Path $TargetDir 'node_modules') + '\'
 foreach ($File in $AllPackagedFiles) {
+  # Third-party packages may ship test fixtures with these names; only our own files are checked
+  if ($File.FullName.StartsWith($NodeModulesPrefix, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
   $Name = $File.Name
   foreach ($Pattern in $ForbiddenPatterns) {
     if ($Name -imatch $Pattern) {
@@ -146,13 +201,21 @@ foreach ($File in $AllPackagedFiles) {
   }
 }
 
+$ZipPath = $null
+if ($Zip) {
+  $ZipPath = Join-Path (Split-Path -Parent $TargetDir) ("AssetPlus-" + $PkgJson.version + "-" + $NormalizedEdition.ToLowerInvariant() + ".zip")
+  if (Test-Path -LiteralPath $ZipPath) { Remove-Item -LiteralPath $ZipPath -Force }
+  Compress-Archive -Path (Join-Path $TargetDir '*') -DestinationPath $ZipPath -CompressionLevel Optimal
+}
+
 $Summary = [ordered]@{
   status        = 'PACKAGED'
   edition       = $NormalizedEdition
   targetDir     = $TargetDir
   fileCount     = $AllPackagedFiles.Count
   nodeEngines   = $PkgJson.engines.node
-  nextStep      = "Copy bundle to target host, run npm ci --omit=dev, set ASSETPLUS_EDITION=$NormalizedEdition in environment/.env, and run elevated .\scripts\install-inasset.ps1 -InstallPath `"C:\inetpub\assetplus`" -DataDir `"C:\ProgramData\AssetPlus\data`""
+  zip           = $ZipPath
+  nextStep      = "Copy the package (or zip) to the server, extract it, and run INAssetPlus.cmd as Administrator (or: .\INAssetPlus.ps1 -Edition $NormalizedEdition)"
 }
 
 $Summary | ConvertTo-Json -Depth 3

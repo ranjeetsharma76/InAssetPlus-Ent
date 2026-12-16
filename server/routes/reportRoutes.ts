@@ -410,7 +410,7 @@ export function registerReportRoutes(app: Express) {
   // 1. PO-Wise Assets Report (Server-side search, filter, sort, pagination & optional lazy assets)
   app.get('/api/reports/po', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const filters = parsePoFilters(req, currentUser);
       const asOf =
         typeof req.query.as_of_date === 'string' && req.query.as_of_date.trim()
@@ -493,7 +493,7 @@ export function registerReportRoutes(app: Express) {
   // 1b. Lazy-load line-item assets for one or more POs (supports single-card expand and bulk page expand)
   app.get('/api/reports/po/items', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const filters = parsePoFilters(req, currentUser);
       const rawPoSingle = typeof req.query.raw_po === 'string' ? req.query.raw_po.trim() : '';
       const rawPosParam = typeof req.query.raw_pos === 'string' ? req.query.raw_pos : '';
@@ -533,7 +533,7 @@ export function registerReportRoutes(app: Express) {
   // 2. Age-Wise Distribution & Vintage Analysis (Supports opt-in summary-only & server-paginated cohort rows)
   app.get('/api/reports/age', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const {
         company_id,
         category_id,
@@ -702,7 +702,7 @@ export function registerReportRoutes(app: Express) {
   // 3. Location & Facility Rollup Report (Supports opt-in summary-only & server-paginated site rows)
   app.get('/api/reports/location', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const { company_id, asset_domain, site_id, include_assets, page, page_size } = req.query;
       const scopedCompanyId = resolveTenantCompanyId(currentUser, company_id, false);
       const domainFilter = asset_domain === 'ITAM' || asset_domain === 'EAM' ? asset_domain : null;
@@ -814,7 +814,7 @@ export function registerReportRoutes(app: Express) {
 
   // 4. Unified Reports Excel & CSV Export (Strict WYSIWYG Parity with On-Screen Filters & View Mode)
   async function getReportsExportData(req: Request) {
-    const currentUser: AuthenticatedUser = (req as any).user;
+    const currentUser: AuthenticatedUser = req.user!;
     const {
       type = 'po',
       view = 'summary',

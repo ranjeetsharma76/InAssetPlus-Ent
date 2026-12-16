@@ -38,6 +38,8 @@ import {
   upsertAndComputeTaxBlockLedger,
 } from '../services/enterpriseFinanceTaxService.ts';
 import { normalizeCode, normalizeRequiredText, recordMasterAudit } from '../services/enterpriseMasterDataService.ts';
+import { assertReferenceInCompany, assertVendorInScope } from '../security/referenceIntegrity.ts';
+import { queryListPage, readListPage } from '../utils/listPaging.ts';
 
 export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   // =========================================================================
@@ -46,7 +48,7 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   app.get('/api/financials/enterprise/opening-balances', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const scopedCompanyId = resolveTenantCompanyId(user, req.query.company_id, false);
       let sql = `
         SELECT afp.*, a.asset_number, a.name AS asset_name,
@@ -77,7 +79,7 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   app.post('/api/financials/enterprise/opening-balances', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body?.company_id, true)!;
       const result = await recordOpeningBalance(db, {
         companyId,
@@ -108,7 +110,7 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   app.post('/api/financials/enterprise/opening-balances/:profileId/approve', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const profileId = Number(req.params.profileId);
       const row = await db.queryOne<any>('SELECT company_id FROM asset_financial_profiles WHERE id = ?', [profileId]);
       if (!row) throw new HttpError(404, 'Asset financial profile not found.');
@@ -131,7 +133,7 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   app.get('/api/financials/enterprise/tax-block-ledger', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const scopedCompanyId = resolveTenantCompanyId(user, req.query.company_id, false);
       let sql = `
         SELECT l.*, b.block_code, b.block_name, b.statutory_section,
@@ -164,7 +166,7 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   app.post('/api/financials/enterprise/tax-block-ledger', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body?.company_id, true)!;
       const result = await upsertAndComputeTaxBlockLedger(db, {
         companyId,
@@ -189,7 +191,7 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   app.post('/api/financials/enterprise/tax-block-ledger/:id/approve', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const ledgerId = Number(req.params.id);
       const row = await db.queryOne<any>('SELECT company_id FROM income_tax_block_wdv_ledger WHERE id = ?', [ledgerId]);
       if (!row) throw new HttpError(404, 'Tax block WDV ledger entry not found.');
@@ -212,7 +214,7 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   app.get('/api/financials/enterprise/cwip', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const scopedCompanyId = resolveTenantCompanyId(user, req.query.company_id, false);
       let sql = `
         SELECT p.*, s.name AS site_name, cc.code AS cost_center_code, cc.name AS cost_center_name,
@@ -228,8 +230,7 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
         sql += ' AND p.company_id = ?';
         params.push(scopedCompanyId);
       }
-      sql += ' ORDER BY p.id DESC';
-      res.json(await db.queryAll<any>(sql, params));
+      res.json(await queryListPage<any>(db, res, readListPage(req.query), { selectSql: sql, params, orderBy: 'p.id DESC' }));
     } catch (err) {
       return handleRouteError(res, err, 'Failed to fetch CWIP projects');
     }
@@ -238,7 +239,7 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   app.post('/api/financials/enterprise/cwip', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body?.company_id, true)!;
       const code = normalizeCode(req.body?.cwip_code, 'cwip_code');
       const title = normalizeRequiredText(req.body?.title, 'title', 255);
@@ -299,7 +300,7 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   app.post('/api/financials/enterprise/cwip/:id/costs', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const cwipId = Number(req.params.id);
       const project = await db.queryOne<any>('SELECT * FROM asset_cwip_projects WHERE id = ?', [cwipId]);
       if (!project) throw new HttpError(404, 'CWIP project not found.');
@@ -396,7 +397,7 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   app.post('/api/financials/enterprise/cwip/:id/capitalize', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const cwipId = Number(req.params.id);
       const project = await db.queryOne<any>('SELECT * FROM asset_cwip_projects WHERE id = ?', [cwipId]);
       if (!project) throw new HttpError(404, 'CWIP project not found.');
@@ -477,7 +478,7 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   app.post('/api/financials/enterprise/cwip/:id/suspension', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const cwipId = Number(req.params.id);
       const project = await db.queryOne<any>('SELECT * FROM asset_cwip_projects WHERE id = ?', [cwipId]);
       if (!project) throw new HttpError(404, 'CWIP project not found.');
@@ -511,7 +512,7 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   app.get('/api/financials/enterprise/transactions', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const scopedCompanyId = resolveTenantCompanyId(user, req.query.company_id, false);
       let sql = `
         SELECT t.*, fb.book_code, fb.book_name, a.asset_number, a.name AS asset_name
@@ -539,9 +540,12 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   app.post('/api/financials/enterprise/transactions', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body?.company_id, true)!;
       const financialBookId = assertSingleBookScope(req.body?.financial_book_id);
+      // A-05: linked records must belong to the same legal entity
+      await assertReferenceInCompany(db, 'asset_cwip_projects', req.body?.cwip_project_id, Number(companyId), 'CWIP project');
+      await assertReferenceInCompany(db, 'assets', req.body?.component_asset_id, Number(companyId), 'component asset');
       const result = await postControlledFinancialTransaction(db, {
         companyId,
         financialBookId,
@@ -570,7 +574,7 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   app.get('/api/financials/enterprise/reports/register', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const financialBookId = assertSingleBookScope(req.query.financial_book_id);
       const asOfDate = String(req.query.as_of_date || new Date().toISOString().slice(0, 10)).slice(0, 10);
@@ -591,7 +595,7 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   app.get('/api/financials/enterprise/reports/movement-schedule', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const financialBookId = assertSingleBookScope(req.query.financial_book_id);
       const periodStart = String(req.query.period_start || '2025-04-01').slice(0, 10);
@@ -612,7 +616,7 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   app.get('/api/financials/enterprise/reports/cwip-reconciliation', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const asOfDate = String(req.query.as_of_date || new Date().toISOString().slice(0, 10)).slice(0, 10);
       const asOfMs = Date.parse(`${asOfDate}T00:00:00Z`) || Date.now();
@@ -688,7 +692,7 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   app.get('/api/financials/enterprise/reports/gl-reconciliation', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const financialBookId = assertSingleBookScope(req.query.financial_book_id);
       const report = await buildGlReconciliationReport(db, { companyId, financialBookId });
@@ -701,7 +705,7 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   app.get('/api/financials/enterprise/reports/cost-center-analysis', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const financialBookId = assertSingleBookScope(req.query.financial_book_id);
       const asOfDate = String(req.query.as_of_date || new Date().toISOString().slice(0, 10)).slice(0, 10);
@@ -721,7 +725,7 @@ export function registerEnterpriseFinanceTaxRoutes(app: Express): void {
   app.get('/api/financials/enterprise/reconciliation/integrity', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, false);
       const report = await reconcileFinancialIntegrity(db, companyId);
       res.json(report);

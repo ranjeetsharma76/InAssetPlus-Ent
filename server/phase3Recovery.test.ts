@@ -174,7 +174,12 @@ const VIEWER_C1_USER: AuthenticatedUser = {
 };
 
 test('Step 2 static audit: all disposalBuybackRoutes.ts valuation calls supply explicit profiles, disposal, and adjustments', () => {
-  const src = fs.readFileSync(path.resolve(process.cwd(), 'server/routes/disposalBuybackRoutes.ts'), 'utf8');
+  // The routes were split into server/routes/disposalBuybackRoutes/ (audit A-14): audit every file
+  const splitDir = path.resolve(process.cwd(), 'server/routes/disposalBuybackRoutes');
+  const src = [path.resolve(process.cwd(), 'server/routes/disposalBuybackRoutes.ts')]
+    .concat(fs.existsSync(splitDir) ? fs.readdirSync(splitDir).sort().map((f) => path.join(splitDir, f)) : [])
+    .map((f) => fs.readFileSync(f, 'utf8'))
+    .join('\n');
   const calls = [...src.matchAll(/resolveAssetValuationAsOf\([\s\S]*?\}\);/g)];
   assert.equal(calls.length, 8, 'Expected 8 resolveAssetValuationAsOf call sites in disposalBuybackRoutes.ts (6 core + 2 multi-book)');
   for (const [idx, match] of calls.entries()) {

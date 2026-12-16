@@ -9,7 +9,7 @@
  * Note: Storerooms are governed centrally in Admin -> Master Data; Procurement PR/PO workflows belong in external ERP.
  */
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { fetchJson } from '../../lib/api.ts';
+import { fetchJson, fetchAllPages } from '../../lib/api.ts';
 import { exportToCsv } from '../../lib/exportService.ts';
 import { Site, Vendor, AssetCategory, Employee, User, Department, Asset } from '../../types/inasset.ts';
 import { VendorContract, AssetDomain } from '../../types/itamEam.ts';
@@ -106,7 +106,7 @@ export const SharedPlatformView: React.FC<SharedPlatformViewProps> = ({
       const qCompany = selectedCompanyId ? `company_id=${selectedCompanyId}` : '';
       const qDomain = domainFilter !== 'ALL' ? `domain=${domainFilter}` : '';
       const qs = [qCompany, qDomain].filter(Boolean).join('&');
-      const rows = await fetchJson<VendorContract[]>(`/api/platform/contracts${qs ? `?${qs}` : ''}`);
+      const rows = await fetchAllPages<VendorContract>(`/api/platform/contracts${qs ? `?${qs}` : ''}`);
       setContracts(rows || []);
     } catch (err: any) {
       setBanner({ type: 'err', text: err?.message || 'Failed to load contracts & AMCs' });

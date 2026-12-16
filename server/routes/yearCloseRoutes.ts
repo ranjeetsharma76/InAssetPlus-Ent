@@ -36,7 +36,7 @@ export function registerYearCloseRoutes(app: Express) {
   app.get('/api/closes', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const scopedCompanyId = resolveTenantCompanyId(currentUser, req.query.company_id, false);
       const rawBookId = req.query.financial_book_id;
       let requestedBookId: number | null = null;
@@ -92,7 +92,7 @@ export function registerYearCloseRoutes(app: Express) {
   app.get('/api/closes/:id', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const closeId = Number(req.params.id);
       const close = await activeDb.queryOne<any>(
         `SELECT fyc.*, c.name as company_name, c.code as company_code,
@@ -206,7 +206,7 @@ export function registerYearCloseRoutes(app: Express) {
   app.post('/api/closes', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const { company_id, fiscal_year, notes, financial_book_id } = req.body;
       const targetCompanyId = resolveTenantCompanyId(currentUser, company_id, true)!;
       assertPermissionInScope(currentUser, 'financial.close.create', {
@@ -318,7 +318,7 @@ export function registerYearCloseRoutes(app: Express) {
     try {
       const activeDb = getActiveDb();
       const closeId = Number(req.params.id);
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const close = await activeDb.queryOne<any>('SELECT * FROM financial_year_closes WHERE id = ?', [closeId]);
       if (!close) return res.status(404).json({ error: 'Close not found' });
       assertTenantAccess(currentUser, close.company_id, 'financial close');
@@ -357,7 +357,7 @@ export function registerYearCloseRoutes(app: Express) {
     try {
       const activeDb = getActiveDb();
       const closeId = Number(req.params.id);
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const close = await activeDb.queryOne<any>('SELECT * FROM financial_year_closes WHERE id = ?', [closeId]);
       if (!close) return res.status(404).json({ error: 'Close not found' });
       assertTenantAccess(currentUser, close.company_id, 'financial close');
@@ -690,7 +690,7 @@ export function registerYearCloseRoutes(app: Express) {
     try {
       const activeDb = getActiveDb();
       const closeId = Number(req.params.id);
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const close = await activeDb.queryOne<any>('SELECT * FROM financial_year_closes WHERE id = ?', [closeId]);
       if (!close) return res.status(404).json({ error: 'Close not found' });
       assertTenantAccess(currentUser, close.company_id, 'financial close');
@@ -769,7 +769,7 @@ export function registerYearCloseRoutes(app: Express) {
     try {
       const activeDb = getActiveDb();
       const closeId = Number(req.params.id);
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const { asset_id, adjustment_type, signed_amount, reason } = req.body;
 
       const close = await activeDb.queryOne<any>('SELECT * FROM financial_year_closes WHERE id = ?', [closeId]);

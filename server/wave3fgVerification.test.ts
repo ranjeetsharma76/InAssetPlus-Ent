@@ -543,7 +543,7 @@ test('Wave 3F.3: Resumable setup progress, interrupted setup recovery, concurren
         username: 'userb',
         display_name: 'User B Viewer',
         email: 'userb@example.com',
-        password: 'UserBPassword#2026!Strong',
+        password: 'Copper-Lantern#2026!Strong',
         role_code: 'Viewer',
         company_id: comp.id,
         app_access: ['operations', 'portal'],
@@ -552,7 +552,7 @@ test('Wave 3F.3: Resumable setup progress, interrupted setup recovery, concurren
     assert.ok(mkUserB.status === 200 || mkUserB.status === 201, mkUserB.text);
 
     const userBLogin = await httpJson(server.port, 'POST', '/api/auth/login', {
-      body: { username: 'userb', password: 'UserBPassword#2026!Strong' },
+      body: { username: 'userb', password: 'Copper-Lantern#2026!Strong' },
     });
     assert.equal(userBLogin.status, 200);
     const userBBearer = userBLogin.json.sessionToken;

@@ -290,7 +290,7 @@ export const EmployeeBuybackView: React.FC<{
     setRetireBuyerRef(asset.assigned_employee_name ? `${asset.employee_number || ''} ${asset.assigned_employee_name}`.trim() : '');
     setRetireApprovalRef('');
     setRetireCertNo('');
-    setRetireNotes('Employee selection, payment, and HR/Finance approvals completed outside InAsset.');
+    setRetireNotes('Employee selection, payment, and HR/Finance approvals completed outside AssetPlus.');
   };
 
   const retireCurrentKey = retireTarget?.id ? `${retireTarget.id}:${retireDate}` : null;
@@ -960,7 +960,7 @@ export const EmployeeBuybackView: React.FC<{
               <Info className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
               <div className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
                 <strong className="text-slate-900 dark:text-slate-100 block mb-0.5">External HR &amp; Finance Settlement</strong>
-                Employee selection, payment collection, and HR/Finance approvals happen outside InAsset. Record finalized buybacks here via the <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">BUYBACK</span> disposal method.
+                Employee selection, payment collection, and HR/Finance approvals happen outside AssetPlus. Record finalized buybacks here via the <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">BUYBACK</span> disposal method.
               </div>
             </div>
           </div>

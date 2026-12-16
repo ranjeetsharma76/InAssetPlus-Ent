@@ -763,7 +763,7 @@ export const DisposalModal: React.FC<DisposalModalProps> = ({
                     </div>
                   </div>
                   <p className="text-[11px] opacity-80">
-                    Any employee may purchase an eligible asset. External HR/Finance approvals and payment settlement occur outside InAsset.
+                    Any employee may purchase an eligible asset. External HR/Finance approvals and payment settlement occur outside AssetPlus.
                   </p>
                 </>
               ) : (

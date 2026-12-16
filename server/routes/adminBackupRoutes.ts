@@ -40,6 +40,7 @@ import {
 import {
   RestoreFailureError,
   calculateFileSha256Raw,
+  calculateFileSha256Async,
   createVerifiedBackupSnapshot,
   deleteStagedUpload,
   executeSafePointInTimeRestore,
@@ -297,7 +298,7 @@ export function registerAdminBackupRoutes(app: Express) {
       }
 
       const { backup_name, scope = 'FULL', includes_documents = 1, notes = '' } = req.body || {};
-      const actorUserId = (req as any).user.id;
+      const actorUserId = req.user!.id;
       const storage = getActiveStorage();
 
       const snap = await createVerifiedBackupSnapshot({
@@ -355,7 +356,7 @@ export function registerAdminBackupRoutes(app: Express) {
   app.post('/api/admin/backups/upload-stage', async (req: Request, res: Response) => {
     try {
       assertSameOriginCsrfForBinaryUpload(req);
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       assertPermissionInScope(currentUser, 'backups.restore.execute');
 
       const activeDb = getActiveDb();
@@ -422,7 +423,7 @@ export function registerAdminBackupRoutes(app: Express) {
   // 2D. DELETE /api/admin/backups/upload-stage/:uploadId (Safe Cleanup of Cancelled Staged Upload)
   app.delete('/api/admin/backups/upload-stage/:uploadId', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       assertPermissionInScope(currentUser, 'backups.restore.execute');
       const storage = getActiveStorage();
       const deleted = deleteStagedUpload(storage.dataDir, String(req.params.uploadId || ''));
@@ -437,7 +438,7 @@ export function registerAdminBackupRoutes(app: Express) {
     try {
       const activeDb = getActiveDb();
       const { upload_id, admin_password, confirm_restore } = req.body || {};
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const actorUserId = currentUser.id;
 
       assertPermissionInScope(currentUser, 'backups.restore.execute');
@@ -593,7 +594,7 @@ export function registerAdminBackupRoutes(app: Express) {
       if (!fs.existsSync(safePath)) {
         return res.status(404).json({ error: 'Backup archive not found on disk' });
       }
-      const actualHash = calculateFileSha256Raw(safePath);
+      const actualHash = await calculateFileSha256Async(safePath);
       if (backup.sha256_hash && actualHash.toLowerCase() !== String(backup.sha256_hash).toLowerCase()) {
         return res.status(409).json({
           error: 'Backup export blocked: archive SHA-256 integrity mismatch detected on disk.',
@@ -601,7 +602,7 @@ export function registerAdminBackupRoutes(app: Express) {
         });
       }
 
-      const actorUserId = (req as any).user?.id ?? null;
+      const actorUserId = req.user?.id ?? null;
       await appendAuditLog(activeDb, {
         companyId: null,
         targetType: 'SYSTEM_BACKUP',
@@ -658,7 +659,7 @@ export function registerAdminBackupRoutes(app: Express) {
         } catch {}
       }
 
-      const actorUserId = (req as any).user.id;
+      const actorUserId = req.user!.id;
       const nowIso = new Date().toISOString();
       await activeDb.withTransaction(async (tx) => {
         await tx.execute('DELETE FROM backups WHERE id = ?', [backupId]);
@@ -698,7 +699,7 @@ export function registerAdminBackupRoutes(app: Express) {
         String(backup.scope || '').toUpperCase() === 'FULL' && Number(backup.includes_documents || 0) === 1
           ? 'FULL'
           : undefined;
-      const deep = verifyBackupArchiveDeep(
+      const deep = await verifyBackupArchiveDeep(
         safePath,
         String(backup.sha256_hash || ''),
         path.basename(storage.docsDir),
@@ -775,7 +776,7 @@ export function registerAdminBackupRoutes(app: Express) {
     try {
       const activeDb = getActiveDb();
       const { action, admin_password } = req.body || {};
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
 
       assertPermissionInScope(currentUser, 'backups.recovery.reconcile');
       if (action !== 'ROLLBACK' && action !== 'COMPLETE_FORWARD') {
@@ -837,7 +838,7 @@ export function registerAdminBackupRoutes(app: Express) {
     try {
       const activeDb = getActiveDb();
       const { backup_id, admin_password } = req.body || {};
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const actorUserId = currentUser.id;
 
       // RBAC: Requires explicit backups.restore.execute permission
@@ -1083,7 +1084,7 @@ export function registerAdminBackupRoutes(app: Express) {
     try {
       const activeDb = getActiveDb();
       const schedId = Number(req.params.id);
-      const actorUserId = (req as any).user.id;
+      const actorUserId = req.user!.id;
       const storage = getActiveStorage();
       const result = await executeBackupScheduleById(activeDb, schedId, {
         actorUserId,
@@ -1269,7 +1270,7 @@ export function registerAdminBackupRoutes(app: Express) {
         max_failed_logins,
         lockout_duration_minutes,
       } = req.body;
-      const actorUserId = (req as any).user.id;
+      const actorUserId = req.user!.id;
       const nowIso = new Date().toISOString();
 
       const validateRange = (val: unknown, label: string, min: number, max: number): number | null => {
@@ -1338,7 +1339,7 @@ export function registerAdminBackupRoutes(app: Express) {
       const activeDb = getActiveDb();
       const { enabled, reason = 'Scheduled maintenance or security verification in progress.' } = req.body;
       const isMode = enabled ? 1 : 0;
-      const actorUserId = (req as any).user.id;
+      const actorUserId = req.user!.id;
       const nowIso = new Date().toISOString();
 
       await activeDb.withTransaction(async (tx) => {
@@ -1459,7 +1460,7 @@ export function registerAdminBackupRoutes(app: Express) {
   app.get('/api/admin/audit-logs', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const { event_type, target_type, user_id, search, limit = 150, company_id, site_id } = req.query;
 
       const scopeFilter = buildAuditScopeSql(currentUser, 'audit.logs.read', {
@@ -1515,7 +1516,7 @@ export function registerAdminBackupRoutes(app: Express) {
   app.get('/api/admin/audit-logs/export.csv', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const scopeFilter = buildAuditScopeSql(currentUser, 'audit.logs.export', {
         company_id: req.query.company_id,
         site_id: req.query.site_id,
@@ -1593,7 +1594,7 @@ export function registerAdminBackupRoutes(app: Express) {
   app.post('/api/admin/audit-logs/verify-ledger', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
 
       // Optional explicit checkpoint anchoring only if requested by a Global Administrator AND ledger currently has zero tamper anomalies
       if (req.body?.createCheckpoint === true && currentUser?.authz?.isGlobalAdmin) {
@@ -1614,7 +1615,7 @@ export function registerAdminBackupRoutes(app: Express) {
   app.get('/api/admin/sessions', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const currentSessionId = Number((req as any).currentSessionId || 0);
       const nowMs = Date.now();
 
@@ -1696,7 +1697,7 @@ export function registerAdminBackupRoutes(app: Express) {
   app.post('/api/admin/sessions/:id/revoke', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const sessionId = Number(req.params.id);
       if (!Number.isInteger(sessionId) || sessionId <= 0) {
         return res.status(400).json({ error: 'Invalid session identifier' });
@@ -1773,7 +1774,7 @@ export function registerAdminBackupRoutes(app: Express) {
   app.post('/api/admin/sessions/revoke-all-others', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUserId = (req as any).user.id;
+      const currentUserId = req.user!.id;
       const currentSessionId = Number((req as any).currentSessionId || -1);
       const nowIso = new Date().toISOString();
 
@@ -1804,7 +1805,7 @@ export function registerAdminBackupRoutes(app: Express) {
 
   // --- User Isolated Preferences Endpoints ---
   app.get('/api/user/preferences', requireAuth, async (req: Request, res: Response) => {
-    const user = (req as any).user;
+    const user = req.user!;
     try {
       const activeDb = getActiveDb();
       const rows = await activeDb.queryAll<any>(
@@ -1826,7 +1827,7 @@ export function registerAdminBackupRoutes(app: Express) {
   });
 
   app.post('/api/user/preferences', requireAuth, async (req: Request, res: Response) => {
-    const user = (req as any).user;
+    const user = req.user!;
     const { preference_key, preference_value } = req.body;
     if (!preference_key) {
       return res.status(400).json({ error: 'preference_key is required' });
@@ -1848,7 +1849,7 @@ export function registerAdminBackupRoutes(app: Express) {
   });
 
   app.delete('/api/user/preferences/:key', requireAuth, async (req: Request, res: Response) => {
-    const user = (req as any).user;
+    const user = req.user!;
     const { key } = req.params;
     try {
       const activeDb = getActiveDb();

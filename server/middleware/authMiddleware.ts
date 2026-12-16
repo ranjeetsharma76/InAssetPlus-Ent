@@ -23,9 +23,16 @@ import { apiRbacGuard, extractAndValidateRequestScope } from '../rbac/routeAutho
 const SCRYPT_PREFIX = 'scrypt$';
 const SCRYPT_KEYLEN = 64;
 
+// Audit A-18: new hashes keep the password exactly as typed (no trimming). Hashes created before
+// this change were made from the trimmed password, so verification also accepts the trimmed form.
+function passwordCandidates(input: string): string[] {
+  const trimmed = input.trim();
+  return trimmed && trimmed !== input ? [input, trimmed] : [input];
+}
+
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password.trim(), salt, SCRYPT_KEYLEN).toString('hex');
+  const derived = crypto.scryptSync(password, salt, SCRYPT_KEYLEN).toString('hex');
   return `${SCRYPT_PREFIX}${salt}$${derived}`;
 }
 
@@ -96,21 +103,86 @@ export function verifyPassword(inputPassword: string, storedHash: string): boole
   }
 
   try {
-    const derivedHex = crypto.scryptSync(inputPassword.trim(), salt, SCRYPT_KEYLEN).toString('hex');
-    return timingSafeHexEqual(derivedHex, expectedHex);
+    for (const candidate of passwordCandidates(inputPassword)) {
+      const derivedHex = crypto.scryptSync(candidate, salt, SCRYPT_KEYLEN).toString('hex');
+      if (timingSafeHexEqual(derivedHex, expectedHex)) return true;
+    }
+    return false;
   } catch {
     return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// A-08: non-blocking variants for request paths. scryptSync takes ~50-100 ms of CPU on the
+// event loop; under a burst of sign-ins it froze every other request. Same algorithm, salt
+// format and parameters, so stored hashes are fully compatible in both directions.
+// ---------------------------------------------------------------------------
+
+function scryptAsync(password: string, salt: string, keylen: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, keylen, (err, derived) => (err ? reject(err) : resolve(derived)));
+  });
+}
+
+export async function hashPasswordAsync(password: string): Promise<string> {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = (await scryptAsync(password, salt, SCRYPT_KEYLEN)).toString('hex');
+  return `${SCRYPT_PREFIX}${salt}$${derived}`;
+}
+
+export async function verifyPasswordAsync(inputPassword: string, storedHash: string): Promise<boolean> {
+  if (typeof inputPassword !== 'string' || typeof storedHash !== 'string') return false;
+  if (!inputPassword || !storedHash) return false;
+  if (!storedHash.startsWith(SCRYPT_PREFIX)) return false;
+  const parts = storedHash.split('$');
+  if (parts.length !== 3) return false;
+  const [, salt, expectedHex] = parts;
+  if (!/^[0-9a-f]{32}$/i.test(salt) || !/^[0-9a-f]{128}$/i.test(expectedHex)) {
+    return false;
+  }
+  try {
+    for (const candidate of passwordCandidates(inputPassword)) {
+      const derivedHex = (await scryptAsync(candidate, salt, SCRYPT_KEYLEN)).toString('hex');
+      if (timingSafeHexEqual(derivedHex, expectedHex)) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/** Equal-cost dummy derivation for unknown/locked accounts (timing equalisation), off the event loop. */
+export async function runDummyScryptAsync(passwordInput: string, dummySalt: string): Promise<void> {
+  try {
+    await scryptAsync(String(passwordInput || '').slice(0, 128), dummySalt, SCRYPT_KEYLEN);
+  } catch {
+    // Timing equalisation only
   }
 }
 
 export function getCookieOptions(req: Request) {
   // Rely strictly on Express req.secure (only honors X-Forwarded-Proto when trust proxy trusts the peer)
   const isHttps = Boolean(req.secure);
+  // A-06: SameSite=None is only needed when the app is embedded in a cross-site iframe.
+  // Set ASSETPLUS_COOKIE_SAMESITE=lax (recommended for IIS/intranet installs) or strict to tighten it.
+  // Unset keeps the previous behaviour (None on HTTPS, Lax on HTTP).
+  const configured = String(process.env.ASSETPLUS_COOKIE_SAMESITE || '').trim().toLowerCase();
+  const sameSite: 'none' | 'lax' | 'strict' =
+    configured === 'lax' || configured === 'strict'
+      ? configured
+      : configured === 'none'
+      ? isHttps
+        ? 'none'
+        : 'lax'
+      : isHttps
+      ? 'none'
+      : 'lax';
   return {
     httpOnly: true,
-    sameSite: (isHttps ? 'none' : 'lax') as 'none' | 'lax',
+    sameSite,
     secure: isHttps,
-    partitioned: isHttps,
+    partitioned: isHttps && sameSite === 'none',
     path: '/',
   };
 }
@@ -266,7 +338,7 @@ export async function sessionHydrationMiddleware(req: Request, res: Response, ne
 }
 
 export function requireAuth(req: Request, res: Response, next: NextFunction) {
-  const user = (req as any).user;
+  const user = req.user!;
   if (!user) {
     if ((req as any).maintenanceBlocked) {
       return res
@@ -289,7 +361,7 @@ export function requireRole(...allowedRoles: string[]) {
     Viewer: ['VIEWER', 'AUDITOR', 'EMPLOYEE_CUSTODIAN'],
   };
   return (req: Request, res: Response, next: NextFunction) => {
-    const user = (req as any).user as AuthenticatedUser | null;
+    const user = req.user ?? null;
     if (!user || !user.authz) {
       return res.status(401).json({ error: 'Authentication required. Please log in to proceed.' });
     }
@@ -312,7 +384,7 @@ export function requireRole(...allowedRoles: string[]) {
 }
 
 export async function requireCompanyScope(req: Request, res: Response, next: NextFunction) {
-  const user = (req as any).user as AuthenticatedUser | null;
+  const user = req.user ?? null;
   if (!user || !user.authz) {
     return res.status(401).json({ error: 'Authentication required.' });
   }
@@ -339,7 +411,7 @@ export async function requireCompanyScope(req: Request, res: Response, next: Nex
 
 export function requireAppAccess(...allowedApps: InAssetAppId[]) {
   return (req: Request, res: Response, next: NextFunction) => {
-    const user = (req as any).user as AuthenticatedUser | null;
+    const user = req.user ?? null;
     if (!user) {
       return res.status(401).json({ error: 'Authentication required. Please log in to proceed.' });
     }
@@ -361,7 +433,7 @@ export function requirePermission(
 ) {
   const perms = Array.isArray(permissionOrList) ? permissionOrList : [permissionOrList];
   return async (req: Request, res: Response, next: NextFunction) => {
-    const user = (req as any).user as AuthenticatedUser | null;
+    const user = req.user ?? null;
     if (!user || !user.authz) {
       return res.status(401).json({ error: 'Authentication required. Please log in to proceed.' });
     }
@@ -474,6 +546,8 @@ export function apiAuthGuard(req: Request, res: Response, next: NextFunction) {
     lowerPath === '/auth/providers' ||
     lowerPath === '/auth/iis/login' ||
     lowerPath === '/auth/local/emergency-login' ||
+    (method === 'POST' && /^\/auth\/mfa\/challenge\/(verify|enroll\/start|enroll\/confirm)$/.test(lowerPath)) ||
+    (method === 'POST' && lowerPath === '/auth/password-reset/redeem') ||
     lowerPath === '/auth/oidc/exchange' ||
     /^\/auth\/oidc\/(MICROSOFT_ENTRA_OIDC|ADFS_OIDC)\/(start|callback)\/?$/i.test(lowerPath) ||
     (method === 'GET' && lowerPath === '/appearance/public') ||

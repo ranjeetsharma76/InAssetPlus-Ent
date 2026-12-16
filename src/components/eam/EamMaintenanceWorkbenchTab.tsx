@@ -14,7 +14,9 @@ import {
   ShieldAlert,
   Wrench,
 } from 'lucide-react';
-import { fetchJson } from '../../lib/api.ts';
+import { fetchJson, fetchListPage } from '../../lib/api.ts';
+
+const WORK_ORDER_PAGE_SIZE = 25;
 import { EamAssetRecord, EamSparePart } from '../../types/itamEam.ts';
 import { InAssetPageHeader } from '../layout/InAssetPageHeader.tsx';
 import { InAssetDataGrid, ExtendedColumnDefinition } from '../grid/InAssetDataGrid.tsx';
@@ -56,6 +58,8 @@ export const EamMaintenanceWorkbenchTab: React.FC<EamMaintenanceWorkbenchTabProp
 
   const [metrics, setMetrics] = useState<any>(null);
   const [workOrders, setWorkOrders] = useState<any[]>([]);
+  const [woPage, setWoPage] = useState(1);
+  const [woTotal, setWoTotal] = useState(0);
   const [pmSchedules, setPmSchedules] = useState<any[]>([]);
   const [movements, setMovements] = useState<any[]>([]);
   const [rmaRecalls, setRmaRecalls] = useState<any[]>([]);
@@ -98,13 +102,18 @@ export const EamMaintenanceWorkbenchTab: React.FC<EamMaintenanceWorkbenchTabProp
       const qs = `?company_id=${selectedCompanyId}`;
       const [mRes, woRes, pmRes, movRes, rmaRes] = await Promise.all([
         fetchJson<any>(`/api/eam/reliability-metrics${qs}`).catch(() => null),
-        fetchJson<any[]>(`/api/eam/work-orders${qs}`).catch(() => []),
+        fetchListPage<any>(`/api/eam/work-orders${qs}`, woPage, WORK_ORDER_PAGE_SIZE).catch(() => null),
         fetchJson<any[]>(`/api/eam/pm-schedules${qs}`).catch(() => []),
         fetchJson<any[]>(`/api/eam/spare-parts/movements${qs}`).catch(() => []),
         fetchJson<any[]>(`/api/eam/rma-recalls${qs}`).catch(() => []),
       ]);
       setMetrics(mRes);
-      setWorkOrders(Array.isArray(woRes) ? woRes : []);
+      setWorkOrders(woRes ? woRes.rows : []);
+      setWoTotal(woRes ? woRes.total : 0);
+      // A page emptied by a status change or filter: step back to the last page that has rows
+      if (woRes && woRes.rows.length === 0 && woPage > 1 && woRes.total > 0) {
+        setWoPage(Math.max(1, Math.ceil(woRes.total / WORK_ORDER_PAGE_SIZE)));
+      }
       setPmSchedules(Array.isArray(pmRes) ? pmRes : []);
       setMovements(Array.isArray(movRes) ? movRes : []);
       setRmaRecalls(Array.isArray(rmaRes) ? rmaRes : []);
@@ -113,6 +122,10 @@ export const EamMaintenanceWorkbenchTab: React.FC<EamMaintenanceWorkbenchTabProp
     } finally {
       setLoading(false);
     }
+  }, [selectedCompanyId, woPage]);
+
+  useEffect(() => {
+    setWoPage(1);
   }, [selectedCompanyId]);
 
   useEffect(() => {
@@ -685,6 +698,41 @@ export const EamMaintenanceWorkbenchTab: React.FC<EamMaintenanceWorkbenchTabProp
               <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
                 No maintenance work orders found for this company.
               </div>
+            )}
+            {woTotal > WORK_ORDER_PAGE_SIZE && (
+              <nav
+                aria-label="Work order pages"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600"
+              >
+                <span>
+                  Showing{' '}
+                  <strong className="text-slate-900">
+                    {(woPage - 1) * WORK_ORDER_PAGE_SIZE + 1}–{Math.min(woPage * WORK_ORDER_PAGE_SIZE, woTotal)}
+                  </strong>{' '}
+                  of <strong className="text-slate-900">{woTotal}</strong> work orders
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={woPage <= 1 || loading}
+                    onClick={() => setWoPage((p) => Math.max(1, p - 1))}
+                    className="rounded-lg border border-slate-200 px-2.5 py-1 font-semibold disabled:opacity-40 hover:bg-slate-50 cursor-pointer"
+                  >
+                    Previous
+                  </button>
+                  <span className="px-1.5 tabular-nums">
+                    Page {woPage} of {Math.max(1, Math.ceil(woTotal / WORK_ORDER_PAGE_SIZE))}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={woPage >= Math.ceil(woTotal / WORK_ORDER_PAGE_SIZE) || loading}
+                    onClick={() => setWoPage((p) => p + 1)}
+                    className="rounded-lg border border-slate-200 px-2.5 py-1 font-semibold disabled:opacity-40 hover:bg-slate-50 cursor-pointer"
+                  >
+                    Next
+                  </button>
+                </div>
+              </nav>
             )}
           </div>
         </div>

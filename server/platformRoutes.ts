@@ -36,6 +36,8 @@ import {
   syncProcurementBudgetCommitmentTx,
   toPaise,
 } from './services/capexBudgetControlService.ts';
+import { assertReferenceInCompany, assertVendorInScope } from './security/referenceIntegrity.ts';
+import { queryListPage, readListPage } from './utils/listPaging.ts';
 
 async function nextSeqCode(
   dbCtx: ITransactionContext,
@@ -209,7 +211,7 @@ export function registerPlatformRoutes(app: Express) {
   app.get('/api/platform/executive-rollup', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, false);
       const whereCompany = companyId ? 'WHERE company_id = ?' : '';
       const params = companyId ? [companyId] : [];
@@ -264,7 +266,7 @@ export function registerPlatformRoutes(app: Express) {
               COUNT(*) as pools,
               COALESCE(SUM(total_seats), 0) as total_seats,
               COALESCE(SUM(allocated_seats), 0) as allocated_seats,
-              COALESCE(SUM(total_seats * unit_cost), 0) as annual_spend,
+              ROUND(COALESCE(SUM(total_seats * unit_cost), 0), 4) as annual_spend,
               SUM(CASE WHEN compliance_status = 'COMPLIANT' THEN 1 ELSE 0 END) as compliant_pools,
               SUM(CASE WHEN compliance_status = 'OVER_ALLOCATED' THEN 1 ELSE 0 END) as over_allocated_pools
             FROM itam_software_licenses
@@ -274,7 +276,7 @@ export function registerPlatformRoutes(app: Express) {
         ),
         activeDb.queryOne<any>(
           `
-            SELECT COUNT(*) as count, COALESCE(SUM(l.unit_cost), 0) as savings
+            SELECT COUNT(*) as count, ROUND(COALESCE(SUM(l.unit_cost), 0), 4) as savings
             FROM itam_software_allocations sa
             JOIN itam_software_licenses l ON l.id = sa.license_id
             WHERE sa.status = 'RECLAIM_CANDIDATE' ${companyId ? 'AND sa.company_id = ?' : ''}
@@ -423,7 +425,7 @@ export function registerPlatformRoutes(app: Express) {
   app.get('/api/platform/stockrooms', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, false);
       const rows = await activeDb.queryAll(
         `
@@ -447,7 +449,7 @@ export function registerPlatformRoutes(app: Express) {
   app.post('/api/platform/stockrooms', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
       const {
         site_id,
@@ -488,13 +490,13 @@ export function registerPlatformRoutes(app: Express) {
   app.put('/api/platform/stockrooms/:id', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const id = Number(req.params.id);
       const existing = await activeDb.queryOne<any>('SELECT * FROM stockrooms WHERE id = ?', [id]);
       if (!existing) {
         return res.status(404).json({ error: 'Storeroom not found' });
       }
-      assertTenantAccess(user, existing.company_id, 'storeroom');
+      assertTenantAccess(user, existing.company_id, 'storeroom', { siteId: existing.site_id });
 
       const {
         site_id = existing.site_id,
@@ -557,7 +559,7 @@ export function registerPlatformRoutes(app: Express) {
   app.get('/api/platform/contracts/alerts', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, false);
       const domain = req.query.domain ? String(req.query.domain).toUpperCase() : null;
       const clauses: string[] = ["c.status != 'TERMINATED'"];
@@ -678,7 +680,7 @@ export function registerPlatformRoutes(app: Express) {
   app.get('/api/platform/contracts', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, false);
       const domain = req.query.domain ? String(req.query.domain).toUpperCase() : null;
       const contractType = req.query.contract_type
@@ -699,8 +701,8 @@ export function registerPlatformRoutes(app: Express) {
         params.push(contractType);
       }
       const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-      const rows = await activeDb.queryAll<any>(
-        `
+      const rows = await queryListPage<any>(activeDb, res, readListPage(req.query), {
+        selectSql: `
           SELECT c.*, v.name as vendor_name, s.name as site_name, s.code as site_code,
                  d.name as department_name,
                  (SELECT COUNT(*) FROM assets a WHERE a.contract_id = c.id) as linked_assets_count
@@ -709,10 +711,10 @@ export function registerPlatformRoutes(app: Express) {
           LEFT JOIN sites s ON s.id = c.site_id
           LEFT JOIN departments d ON d.id = c.department_id
           ${whereSql}
-          ORDER BY c.end_date ASC
         `,
-        params
-      );
+        params,
+        orderBy: 'c.end_date ASC, c.id ASC',
+      });
       res.json(rows.map((r) => enrichContractRow(r)));
     } catch (err) {
       handleRouteError(res, err, 'Failed to fetch contracts');
@@ -722,7 +724,7 @@ export function registerPlatformRoutes(app: Express) {
   app.post('/api/platform/contracts', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
       const {
         contract_number,
@@ -782,6 +784,10 @@ export function registerPlatformRoutes(app: Express) {
       const daysLeft = Math.ceil((endMs - Date.now()) / (1000 * 60 * 60 * 24));
       const status = daysLeft < 0 ? 'EXPIRED' : daysLeft <= 60 ? 'EXPIRING_SOON' : 'ACTIVE';
 
+      // A-05: linked records must belong to the same legal entity
+      await assertReferenceInCompany(activeDb, 'sites', site_id, Number(companyId), 'site');
+      await assertReferenceInCompany(activeDb, 'departments', department_id, Number(companyId), 'department');
+      await assertVendorInScope(activeDb, req.body.vendor_id, Number(companyId));
       const created = await activeDb.withTransaction(async (tx) => {
         const num = contract_number
           ? String(contract_number).trim()
@@ -847,11 +853,11 @@ export function registerPlatformRoutes(app: Express) {
   app.put('/api/platform/contracts/:id', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const id = Number(req.params.id);
       const existing = await activeDb.queryOne<any>('SELECT * FROM contracts WHERE id = ?', [id]);
       if (!existing) return res.status(404).json({ error: 'Contract not found' });
-      assertTenantAccess(user, existing.company_id, 'contract');
+      assertTenantAccess(user, existing.company_id, 'contract', { siteId: existing.site_id });
 
       const contractType = req.body.contract_type ?? existing.contract_type;
       if (!VALID_CONTRACT_TYPES.has(contractType)) {
@@ -861,6 +867,10 @@ export function registerPlatformRoutes(app: Express) {
         ? req.body.billing_cycle ?? existing.billing_cycle
         : 'ANNUAL';
 
+      // A-05: linked records must belong to the same legal entity
+      if (req.body.site_id !== undefined) await assertReferenceInCompany(activeDb, 'sites', req.body.site_id, Number(existing.company_id), 'site');
+      if (req.body.department_id !== undefined) await assertReferenceInCompany(activeDb, 'departments', req.body.department_id, Number(existing.company_id), 'department');
+      if (req.body.vendor_id !== undefined) await assertVendorInScope(activeDb, req.body.vendor_id, Number(existing.company_id));
       const recCost =
         req.body.recurring_cost !== undefined
           ? Math.max(0, Number(req.body.recurring_cost) || 0)
@@ -1022,7 +1032,7 @@ export function registerPlatformRoutes(app: Express) {
   app.get('/api/platform/contracts/:id/details', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const id = Number(req.params.id);
       const row = await activeDb.queryOne<any>(
         `
@@ -1082,11 +1092,11 @@ export function registerPlatformRoutes(app: Express) {
   app.post('/api/platform/contracts/:id/assets', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const id = Number(req.params.id);
       const contract = await activeDb.queryOne<any>('SELECT * FROM contracts WHERE id = ?', [id]);
       if (!contract) return res.status(404).json({ error: 'Contract not found' });
-      assertTenantAccess(user, contract.company_id, 'contract');
+      assertTenantAccess(user, contract.company_id, 'contract', { siteId: contract.site_id });
 
       const attachIds: number[] = Array.isArray(req.body.attach_asset_ids)
         ? req.body.attach_asset_ids
@@ -1206,11 +1216,11 @@ export function registerPlatformRoutes(app: Express) {
   app.post('/api/platform/contracts/:id/renew', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const id = Number(req.params.id);
       const contract = await activeDb.queryOne<any>('SELECT * FROM contracts WHERE id = ?', [id]);
       if (!contract) return res.status(404).json({ error: 'Contract not found' });
-      assertTenantAccess(user, contract.company_id, 'contract');
+      assertTenantAccess(user, contract.company_id, 'contract', { siteId: contract.site_id });
 
       const {
         new_start_date,
@@ -1332,7 +1342,7 @@ export function registerPlatformRoutes(app: Express) {
   app.get('/api/platform/procurement', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, false);
       const domain = req.query.domain ? String(req.query.domain).toUpperCase() : null;
       const clauses: string[] = [];
@@ -1372,7 +1382,7 @@ export function registerPlatformRoutes(app: Express) {
   app.post('/api/platform/procurement', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
       const {
         asset_domain = 'ITAM',
@@ -1465,14 +1475,14 @@ export function registerPlatformRoutes(app: Express) {
   app.post('/api/platform/procurement/:id/transition', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const id = Number(req.params.id);
       const { next_status, po_number, po_date, strict_budget_check } = req.body;
       const pr = await activeDb.queryOne<any>('SELECT * FROM procurement_requests WHERE id = ?', [
         id,
       ]);
       if (!pr) return res.status(404).json({ error: 'Procurement request not found' });
-      assertTenantAccess(user, pr.company_id, 'procurement request');
+      assertTenantAccess(user, pr.company_id, 'procurement request', { siteId: pr.site_id });
 
       const allowed = ['SUBMITTED', 'APPROVED', 'ORDERED', 'RECEIVED', 'REJECTED'];
       if (!allowed.includes(next_status)) {
@@ -1730,7 +1740,7 @@ export function registerPlatformRoutes(app: Express) {
   app.get('/api/platform/procurement/receipts', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const prId = req.query.procurement_request_id ? Number(req.query.procurement_request_id) : undefined;
       const domainRaw = typeof req.query.asset_domain === 'string' ? req.query.asset_domain.toUpperCase() : '';
@@ -1745,11 +1755,11 @@ export function registerPlatformRoutes(app: Express) {
   app.post('/api/platform/procurement/:id/receipts', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const prId = Number(req.params.id);
       const pr = await activeDb.queryOne<any>('SELECT company_id FROM procurement_requests WHERE id = ?', [prId]);
       if (!pr) return res.status(404).json({ error: 'Procurement request not found' });
-      assertTenantAccess(user, pr.company_id, 'procurement request');
+      assertTenantAccess(user, pr.company_id, 'procurement request', { siteId: pr.site_id });
       assertPermissionInScope(user, 'procurement.execute', { companyId: pr.company_id });
 
       const result = await recordProcurementReceipt(activeDb, {
@@ -1782,11 +1792,11 @@ export function registerPlatformRoutes(app: Express) {
   app.post('/api/platform/procurement/receipts/:receiptId/override-variance', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const receiptId = Number(req.params.receiptId);
       const existing = await activeDb.queryOne<any>('SELECT company_id FROM procurement_receipts WHERE id = ?', [receiptId]);
       if (!existing) return res.status(404).json({ error: 'GRN receipt not found' });
-      assertTenantAccess(user, existing.company_id, 'procurement receipt');
+      assertTenantAccess(user, existing.company_id, 'procurement receipt', { siteId: existing.site_id });
       assertPermissionInScope(user, 'procurement.approve', { companyId: existing.company_id });
 
       const result = await overrideReceiptVariance(activeDb, {
@@ -1805,11 +1815,11 @@ export function registerPlatformRoutes(app: Express) {
   app.post('/api/platform/procurement/receipts/:receiptId/capitalize', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const receiptId = Number(req.params.receiptId);
       const existing = await activeDb.queryOne<any>('SELECT company_id FROM procurement_receipts WHERE id = ?', [receiptId]);
       if (!existing) return res.status(404).json({ error: 'GRN receipt not found' });
-      assertTenantAccess(user, existing.company_id, 'procurement receipt');
+      assertTenantAccess(user, existing.company_id, 'procurement receipt', { siteId: existing.site_id });
       assertPermissionInScope(user, 'procurement.execute', { companyId: existing.company_id });
 
       const result = await capitalizeProcurementReceipt(activeDb, {
@@ -1834,7 +1844,7 @@ export function registerPlatformRoutes(app: Express) {
   app.get('/api/platform/warranties/summary', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const summary = await getWarrantyAndContractGovernanceSummary(activeDb, companyId);
       res.json(summary);
@@ -1846,7 +1856,7 @@ export function registerPlatformRoutes(app: Express) {
   app.get('/api/platform/warranties/claims', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const domainRaw = typeof req.query.asset_domain === 'string' ? req.query.asset_domain.toUpperCase() : '';
       const assetDomain = domainRaw === 'ITAM' || domainRaw === 'EAM' ? domainRaw : undefined;
@@ -1860,8 +1870,11 @@ export function registerPlatformRoutes(app: Express) {
   app.post('/api/platform/warranties/claims', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
+      // A-05: linked records must belong to the same legal entity
+      await assertReferenceInCompany(activeDb, 'contracts', req.body.contract_id, Number(companyId), 'contract');
+      await assertVendorInScope(activeDb, req.body.vendor_id, Number(companyId));
       const created = await createWarrantyClaim(activeDb, {
         companyId,
         assetId: Number(req.body.asset_id),
@@ -1885,11 +1898,11 @@ export function registerPlatformRoutes(app: Express) {
   app.put('/api/platform/warranties/claims/:id', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const claimId = Number(req.params.id);
       const existing = await activeDb.queryOne<any>('SELECT company_id FROM asset_warranty_claims WHERE id = ?', [claimId]);
       if (!existing) return res.status(404).json({ error: 'Warranty claim not found' });
-      assertTenantAccess(user, existing.company_id, 'warranty claim');
+      assertTenantAccess(user, existing.company_id, 'warranty claim', { siteId: existing.site_id });
 
       const updated = await updateWarrantyClaim(activeDb, {
         companyId: Number(existing.company_id),
@@ -1910,7 +1923,7 @@ export function registerPlatformRoutes(app: Express) {
   app.get('/api/platform/contracts/sla-logs', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const contractId = req.query.contract_id ? Number(req.query.contract_id) : undefined;
       const rows = await listContractSlaLogs(activeDb, companyId, contractId);
@@ -1923,11 +1936,11 @@ export function registerPlatformRoutes(app: Express) {
   app.post('/api/platform/contracts/:id/sla-logs', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const contractId = Number(req.params.id);
       const contract = await activeDb.queryOne<any>('SELECT company_id FROM contracts WHERE id = ?', [contractId]);
       if (!contract) return res.status(404).json({ error: 'Contract not found' });
-      assertTenantAccess(user, contract.company_id, 'contract');
+      assertTenantAccess(user, contract.company_id, 'contract', { siteId: contract.site_id });
 
       const created = await logContractSlaEvaluation(activeDb, {
         companyId: Number(contract.company_id),

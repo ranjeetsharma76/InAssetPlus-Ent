@@ -15,6 +15,7 @@ import {
   IntrospectedTable,
   SqliteDatabaseIntrospection,
 } from './sqliteIntrospector.ts';
+import { isMoneyColumn, MONEY_TRIGGER_PREFIX, MSSQL_MONEY_TYPE } from '../database/moneyColumns.ts';
 
 export type CompatibilitySeverity = 'COMPATIBLE' | 'AUTO_TRANSLATED' | 'WARNING' | 'BLOCKING';
 
@@ -167,6 +168,12 @@ export function mapSqliteColumnToTsqlType(
   }
 
   if (decl.includes('REAL') || decl.includes('FLOA') || decl.includes('DOUB')) {
+    if (isMoneyColumn(table.name, col.name)) {
+      return {
+        tsqlType: MSSQL_MONEY_TYPE,
+        translatedNote: `Mapped currency column ${table.name}.${col.name} to ${MSSQL_MONEY_TYPE} for exact amounts (audit A-10).`,
+      };
+    }
     return { tsqlType: 'FLOAT' };
   }
 
@@ -453,6 +460,8 @@ export function generateTsqlMigrationBlueprint(
   }
 
   for (const tr of introspection.triggers) {
+    // Money rounding triggers are replaced by DECIMAL(19,4) columns on SQL Server (audit A-10)
+    if (tr.name.startsWith(MONEY_TRIGGER_PREFIX)) continue;
     addFinding({
       severity: 'WARNING',
       category: 'VIEW_TRIGGER',

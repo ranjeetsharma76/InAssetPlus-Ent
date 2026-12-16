@@ -2,6 +2,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+// Read the installed .env (INASSET_DATA_DIR etc.) when run from the application folder
+try {
+  await import('dotenv/config');
+} catch {
+  // dotenv not installed (source checkout without dependencies): environment variables only
+}
+
 const dataDir = path.resolve(process.env.INASSET_DATA_DIR || path.join(process.cwd(), 'data'));
 const statePath = path.resolve(process.env.INASSET_INSTALLATION_STATE_PATH || path.join(dataDir, 'installation-state.json'));
 

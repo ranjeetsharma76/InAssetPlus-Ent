@@ -85,10 +85,44 @@ export async function getSecurityPolicySettings(
   };
 }
 
+// Audit A-18: the most common leaked passwords (and their obvious variants) are refused outright.
+// A local list, so it works on servers without internet access.
+const COMMON_PASSWORD_ROOTS = [
+  'password', 'passw0rd', 'p@ssword', 'p@ssw0rd', 'welcome', 'qwerty', 'qwertyuiop', 'asdfghjkl', 'letmein',
+  'admin', 'administrator', 'changeme', 'default', 'iloveyou', 'abc123', 'abcd1234', 'abcdefgh', 'monkey',
+  'dragon', 'sunshine', 'princess', 'football', 'cricket', 'baseball', 'superman', 'batman', 'trustno1',
+  'master', 'shadow', 'whatever', 'secret', 'login', 'access', 'starwars', 'computer', 'internet', 'india',
+  'assetplus', 'inasset', 'indozuki', 'test1234', 'testtest', 'temp1234', 'zaq12wsx', '1qaz2wsx', '1q2w3e4r',
+  'qazwsx', 'asdf1234', 'summer', 'winter', 'spring', 'autumn', 'monday', 'january', 'company',
+];
+
+function normalizeForBlocklist(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[@4]/g, 'a')
+    .replace(/[0]/g, 'o')
+    .replace(/[1!|]/g, 'i')
+    .replace(/[3]/g, 'e')
+    .replace(/[$5]/g, 's')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+const NORMALIZED_COMMON = new Set(COMMON_PASSWORD_ROOTS.map(normalizeForBlocklist));
+
+/** True for passwords that are a common password plus only digits/symbols/years around it, or one repeated character / simple sequence. */
+export function isCommonPassword(password: string): boolean {
+  const core = normalizeForBlocklist(password.toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, ''));
+  if (!core) return true; // digits and symbols only
+  if (NORMALIZED_COMMON.has(core)) return true;
+  if (/^(.)\1+$/.test(core)) return true;
+  if ('abcdefghijklmnopqrstuvwxyz0123456789'.includes(core) || '9876543210zyxwvutsrqponmlkjihgfedcba'.includes(core)) return true;
+  return false;
+}
+
 export function validatePasswordAgainstPolicy(
   rawPassword: unknown,
   policy: Pick<EffectiveSecurityPolicy, 'minPasswordLength' | 'requireSpecialChar'>,
-  options?: { minLengthFloor?: number }
+  options?: { minLengthFloor?: number; username?: string | null; displayName?: string | null }
 ): PasswordValidationResult {
   if (typeof rawPassword !== 'string') {
     return { valid: false, error: 'A valid password string is required.' };
@@ -123,6 +157,24 @@ export function validatePasswordAgainstPolicy(
       valid: false,
       error: 'Password must include at least one special character (e.g., !@#$%^&*).',
     };
+  }
+
+  if (isCommonPassword(trimmed)) {
+    return {
+      valid: false,
+      error: 'This password is too common and easy to guess. Choose a less predictable password.',
+    };
+  }
+
+  const lowered = trimmed.toLowerCase();
+  for (const personal of [options?.username, options?.displayName]) {
+    const value = String(personal || '').trim().toLowerCase();
+    if (value.length >= 4 && lowered.includes(value)) {
+      return {
+        valid: false,
+        error: 'Password must not contain your username or name.',
+      };
+    }
   }
 
   return { valid: true };

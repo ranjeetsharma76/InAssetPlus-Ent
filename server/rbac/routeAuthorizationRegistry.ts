@@ -13,7 +13,7 @@
  */
 
 import { NextFunction, Request, Response } from 'express';
-import { AuthenticatedUser, HttpError } from '../authHelpers.ts';
+import { AuthenticatedUser, HttpError, attachRoutePermissionContext } from '../authHelpers.ts';
 import { getServerEditionProfile, isApiPathAllowedInEdition } from '../../shared/editionProfile.ts';
 import { getActiveDb } from '../database/providerRegistry.ts';
 import {
@@ -53,6 +53,8 @@ export const ROUTE_AUTHORIZATION_RULES: RouteAuthorizationRule[] = [
   { id: 'pub-auth-providers', methods: ['GET'], pattern: /^\/auth\/providers$/, pathDisplay: '/api/auth/providers', module: 'Auth', mode: 'PUBLIC' },
   { id: 'pub-auth-forgot-req', methods: ['POST'], pattern: /^\/auth\/forgot-password-request$/, pathDisplay: '/api/auth/forgot-password-request', module: 'Auth', mode: 'PUBLIC' },
   { id: 'pub-auth-iis', methods: ['POST'], pattern: /^\/auth\/iis\/login$/, pathDisplay: '/api/auth/iis/login', module: 'Auth', mode: 'PUBLIC' },
+  { id: 'pub-auth-password-reset-redeem', methods: ['POST'], pattern: /^\/auth\/password-reset\/redeem$/, pathDisplay: '/api/auth/password-reset/redeem', module: 'Auth', mode: 'PUBLIC' },
+  { id: 'pub-auth-mfa-challenge', methods: ['POST'], pattern: /^\/auth\/mfa\/challenge\/(verify|enroll\/start|enroll\/confirm)$/, pathDisplay: '/api/auth/mfa/challenge/*', module: 'Auth', mode: 'PUBLIC' },
   { id: 'pub-auth-emergency', methods: ['POST'], pattern: /^\/auth\/local\/emergency-login$/, pathDisplay: '/api/auth/local/emergency-login', module: 'Auth', mode: 'PUBLIC' },
   { id: 'pub-auth-oidc-start', methods: ['POST'], pattern: /^\/auth\/oidc\/(MICROSOFT_ENTRA_OIDC|ADFS_OIDC)\/start$/i, pathDisplay: '/api/auth/oidc/:providerId/start', module: 'Auth', mode: 'PUBLIC' },
   { id: 'pub-auth-oidc-cb', methods: ['GET'], pattern: /^\/auth\/oidc\/(MICROSOFT_ENTRA_OIDC|ADFS_OIDC)\/callback$/i, pathDisplay: '/api/auth/oidc/:providerId/callback', module: 'Auth', mode: 'PUBLIC' },
@@ -63,6 +65,7 @@ export const ROUTE_AUTHORIZATION_RULES: RouteAuthorizationRule[] = [
   // =========================================================================
   // SELF-SERVICE AUTH, APPEARANCE & RBAC CONTEXT
   // =========================================================================
+  { id: 'auth-mfa-self', methods: ['GET', 'POST'], pattern: /^\/auth\/mfa\/(status|setup\/start|setup\/confirm|recovery-codes|disable)$/, pathDisplay: '/api/auth/mfa/*', module: 'Auth', mode: 'AUTHENTICATED_ONLY' },
   { id: 'auth-change-pw', methods: ['POST'], pattern: /^\/auth\/change-password$/, pathDisplay: '/api/auth/change-password', module: 'Auth', mode: 'AUTHENTICATED_ONLY' },
   { id: 'rbac-my-ctx', methods: ['GET'], pattern: /^\/rbac\/my-context$/, pathDisplay: '/api/rbac/my-context', module: 'RBAC', mode: 'AUTHENTICATED_ONLY' },
   { id: 'user-prefs', methods: ['GET', 'POST', 'DELETE'], pattern: /^\/user\/preferences(\/[^/]+)?$/, pathDisplay: '/api/user/preferences', module: 'Employee Portal', mode: 'AUTHENTICATED_ONLY' },
@@ -94,6 +97,8 @@ export const ROUTE_AUTHORIZATION_RULES: RouteAuthorizationRule[] = [
   { id: 'users-read', methods: ['GET'], pattern: /^\/master\/users$/, pathDisplay: '/api/master/users', module: 'User Management', mode: 'RBAC', anyOfPermissions: ['users.read'], allowSiteScopedWithinCompany: true },
   { id: 'users-create', methods: ['POST'], pattern: /^\/master\/users$/, pathDisplay: '/api/master/users', module: 'User Management', mode: 'RBAC', anyOfPermissions: ['users.create'] },
   { id: 'users-update', methods: ['PUT'], pattern: /^\/master\/users\/\d+$/, pathDisplay: '/api/master/users/:id', module: 'User Management', mode: 'RBAC', anyOfPermissions: ['users.update', 'users.deactivate', 'users.password.reset'] },
+  { id: 'users-password-reset-code', methods: ['POST'], pattern: /^\/master\/users\/\d+\/password-reset-code$/, pathDisplay: '/api/master/users/:id/password-reset-code', module: 'User Management', mode: 'RBAC', anyOfPermissions: ['users.password.reset'] },
+  { id: 'users-mfa-reset', methods: ['POST'], pattern: /^\/master\/users\/\d+\/mfa\/reset$/, pathDisplay: '/api/master/users/:id/mfa/reset', module: 'User Management', mode: 'RBAC', anyOfPermissions: ['users.unlock'], allowSiteScopedWithinCompany: true },
   { id: 'users-unlock', methods: ['POST'], pattern: /^\/master\/users\/\d+\/unlock$/, pathDisplay: '/api/master/users/:id/unlock', module: 'User Management', mode: 'RBAC', anyOfPermissions: ['users.unlock'], allowSiteScopedWithinCompany: true },
 
   // =========================================================================
@@ -551,7 +556,7 @@ export async function apiRbacGuard(req: Request, res: Response, next: NextFuncti
     const matched = matchRouteAuthorizationRuleWithCaptures(req.method, req.path);
 
     if (!matched) {
-      const user = (req as any).user as AuthenticatedUser | null;
+      const user = req.user ?? null;
       if (user) {
         try {
           await recordRbacAuditEvent(getActiveDb(), {
@@ -588,7 +593,7 @@ export async function apiRbacGuard(req: Request, res: Response, next: NextFuncti
       return next();
     }
 
-    const user = (req as any).user as AuthenticatedUser | null;
+    const user = req.user ?? null;
     if (!user) {
       return res.status(401).json({ error: 'Authentication required. Please log in to proceed.' });
     }
@@ -665,6 +670,16 @@ export async function apiRbacGuard(req: Request, res: Response, next: NextFuncti
         requiredPermissions: requiredPerms,
       });
     }
+
+    // A-01: record-level checks in handlers re-evaluate these permissions in the record's own
+    // company/site, so a permission held in one company cannot authorize records of another.
+    attachRoutePermissionContext(user, {
+      ruleId: rule.id,
+      permissions: requiredPerms,
+      requiresCompanyWide: Boolean(rule.requiresCompanyWide),
+      allowSiteScopedWithinCompany: Boolean(rule.allowSiteScopedWithinCompany),
+      isMutation: !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase()),
+    });
 
     return next();
   } catch (err) {

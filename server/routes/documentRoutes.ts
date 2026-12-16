@@ -20,6 +20,44 @@ import {
 } from '../rbac/authorizationEngine.ts';
 import { appendAuditLog } from '../services/auditLedgerService.ts';
 
+const CONTENT_TYPE_BY_EXTENSION: Record<string, string> = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  // Download only (demo/synthetic and legacy text attachments); uploads remain limited by allowedExts
+  txt: 'text/plain; charset=utf-8',
+};
+
+/** Magic-byte check for the allowed upload types (PDF, OOXML zip containers, JPEG, PNG). */
+export function fileSignatureMatchesExtension(buffer: Buffer, ext: string): boolean {
+  const startsWith = (bytes: number[]) =>
+    buffer.length >= bytes.length && bytes.every((b, i) => buffer[i] === b);
+  switch (ext) {
+    case 'pdf':
+      // '%PDF' is sometimes preceded by a few bytes in real-world files; accept it within the first 1 KB
+      return buffer.subarray(0, 1024).includes(Buffer.from('%PDF'));
+    case 'docx':
+    case 'xlsx':
+      return startsWith([0x50, 0x4b, 0x03, 0x04]);
+    case 'jpg':
+    case 'jpeg':
+      return startsWith([0xff, 0xd8, 0xff]);
+    case 'png':
+      return startsWith([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    default:
+      return false;
+  }
+}
+
+/** Download Content-Type from the stored file's extension; legacy client-supplied values are ignored. */
+function resolveServedContentType(storageKey: string | null | undefined): string {
+  const ext = path.extname(String(storageKey || '')).toLowerCase().replace('.', '');
+  return CONTENT_TYPE_BY_EXTENSION[ext] || 'application/octet-stream';
+}
+
 export function registerDocumentRoutes(app: Express) {
   function getResolvedDocsDir(): string {
     const dir = path.resolve(resolveRuntimeStoragePaths().docsDir);
@@ -60,7 +98,7 @@ export function registerDocumentRoutes(app: Express) {
   // Upload document with metadata, SHA-256 checksum, and dual-mode persistence
   app.post('/api/documents/upload', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       assertPermissionInScope(currentUser, 'documents.upload');
 
       const { asset_id, document_category, original_filename, content_type, base64_content, notes } = req.body;
@@ -80,7 +118,7 @@ export function registerDocumentRoutes(app: Express) {
         [asset_id]
       );
       if (!asset) return res.status(404).json({ error: 'Asset not found' });
-      assertTenantAccess(currentUser, asset.company_id, 'asset');
+      assertTenantAccess(currentUser, asset.company_id, 'asset', { siteId: asset.site_id });
       assertPermissionInScope(currentUser, 'documents.upload', {
         companyId: asset.company_id,
         siteId: asset.site_id ?? null,
@@ -99,6 +137,15 @@ export function registerDocumentRoutes(app: Express) {
       if (buffer.length > 15 * 1024 * 1024) {
         return res.status(400).json({ error: 'FR-D-004: Maximum file size is 15 MB.' });
       }
+
+      // A-12: the stored and served Content-Type comes from the validated extension, never from the
+      // client, and the file's leading bytes must match that type (blocks renamed HTML/script files).
+      if (!fileSignatureMatchesExtension(buffer, ext)) {
+        return res.status(400).json({
+          error: `File content does not match its .${ext} extension. Please upload a genuine ${ext.toUpperCase()} file.`,
+        });
+      }
+      const safeContentType = CONTENT_TYPE_BY_EXTENSION[ext] || 'application/octet-stream';
 
       const storageKey = `doc_${crypto.randomUUID()}.${ext}`;
       const hash = crypto.createHash('sha256').update(buffer).digest('hex');
@@ -137,7 +184,7 @@ export function registerDocumentRoutes(app: Express) {
               document_category,
               original_filename,
               storageKey,
-              content_type || 'application/octet-stream',
+              safeContentType,
               buffer.length,
               hash,
               now.split('T')[0],
@@ -156,7 +203,7 @@ export function registerDocumentRoutes(app: Express) {
               [
                 insertedId,
                 storageKey,
-                content_type || 'application/octet-stream',
+                safeContentType,
                 buffer.length,
                 hash,
                 buffer,
@@ -209,7 +256,7 @@ export function registerDocumentRoutes(app: Express) {
   // Download document (FR-D-008) — supports SQL Server VARBINARY(MAX) blob + filesystem transparently
   app.get('/api/documents/:id/download', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const docId = Number(req.params.id);
       const activeDb = getActiveDb();
       const doc = await activeDb.queryOne<any>(
@@ -220,7 +267,7 @@ export function registerDocumentRoutes(app: Express) {
         [docId]
       );
       if (!doc) return res.status(404).json({ error: 'Document not found or deleted' });
-      assertTenantAccess(currentUser, doc.company_id, 'document');
+      assertTenantAccess(currentUser, doc.company_id, 'document', { siteId: doc.site_id });
       const canDownloadSelf =
         doc.assigned_employee_id != null &&
         hasPermissionInScope(currentUser, 'assets.self.read', {
@@ -255,7 +302,7 @@ export function registerDocumentRoutes(app: Express) {
         );
         if (blobRow && blobRow.blob_content) {
           res.setHeader('X-Content-Type-Options', 'nosniff');
-          res.setHeader('Content-Type', blobRow.content_type || doc.content_type || 'application/octet-stream');
+          res.setHeader('Content-Type', resolveServedContentType(doc.storage_key));
           res.setHeader('Content-Disposition', `attachment; filename="${safeDownloadName}"`);
           return res.send(Buffer.from(blobRow.blob_content));
         }
@@ -274,7 +321,7 @@ export function registerDocumentRoutes(app: Express) {
         });
       }
 
-      res.setHeader('Content-Type', doc.content_type || 'application/octet-stream');
+      res.setHeader('Content-Type', resolveServedContentType(doc.storage_key));
       res.setHeader('Content-Disposition', `attachment; filename="${safeDownloadName}"`);
       res.sendFile(filePath);
     } catch (err) {
@@ -286,7 +333,7 @@ export function registerDocumentRoutes(app: Express) {
   app.delete('/api/documents/:id', async (req: Request, res: Response) => {
     try {
       const docId = Number(req.params.id);
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
 
       const activeDb = getActiveDb();
       const doc = await activeDb.queryOne<any>(

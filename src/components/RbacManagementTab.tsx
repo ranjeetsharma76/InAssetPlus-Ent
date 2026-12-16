@@ -175,6 +175,12 @@ export const RbacManagementTab: React.FC<RbacManagementTabProps> = ({
   const [loading, setLoading] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<any | null>(null);
+  // A-03: administrator reset of a user's two-step verification (lost phone)
+  const [mfaResetStage, setMfaResetStage] = useState<'idle' | 'confirm' | 'busy'>('idle');
+  const [mfaResetMessage, setMfaResetMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [resetCodeBusy, setResetCodeBusy] = useState(false);
+  const [resetCodeAlsoMfa, setResetCodeAlsoMfa] = useState(false);
+  const [resetCodeResult, setResetCodeResult] = useState<{ ok: boolean; code?: string; expiresAt?: string; text?: string } | null>(null);
 
   // Form state
   const [username, setUsername] = useState('');
@@ -242,6 +248,10 @@ export const RbacManagementTab: React.FC<RbacManagementTabProps> = ({
 
   const handleOpenEdit = (u: any) => {
     setEditingUser(u);
+    setMfaResetStage('idle');
+    setMfaResetMessage(null);
+    setResetCodeResult(null);
+    setResetCodeAlsoMfa(false);
     setUsername(u.username);
     setDisplayName(u.display_name);
     setEmail(u.email || '');
@@ -627,7 +637,7 @@ export const RbacManagementTab: React.FC<RbacManagementTabProps> = ({
               <ShieldCheck className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">InAsset Hub Role & Application Access Matrix</h3>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">AssetPlus Hub Role & Application Access Matrix</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Enforced across UI workspaces and backend API app-entitlement middleware with Segregation of Duties
               </p>
@@ -837,7 +847,7 @@ export const RbacManagementTab: React.FC<RbacManagementTabProps> = ({
               <div className="p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-slate-800 dark:text-slate-200">
-                    InAsset Hub Application Access
+                    AssetPlus Hub Application Access
                   </span>
                   <span className="text-[10px] text-slate-500 dark:text-slate-400">
                     Controls apps visible in Hub & App Switcher
@@ -956,6 +966,118 @@ export const RbacManagementTab: React.FC<RbacManagementTabProps> = ({
                     />
                     <span>Force password change on next login (recommended for new / temporary passwords)</span>
                   </label>
+                )}
+                {editingUser && !connectToAd && (
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">
+                    <span className="text-[11px] text-slate-600 dark:text-slate-400">
+                      Two-step verification — reset if the user lost their phone. They set it up again at next sign-in.
+                    </span>
+                    <button
+                      type="button"
+                      disabled={mfaResetStage === 'busy'}
+                      onClick={async () => {
+                        if (mfaResetStage === 'idle') {
+                          setMfaResetStage('confirm');
+                          setMfaResetMessage(null);
+                          return;
+                        }
+                        setMfaResetStage('busy');
+                        try {
+                          const res = await fetchJson<{ hadMfa: boolean }>(
+                            `/api/master/users/${editingUser.id}/mfa/reset`,
+                            { method: 'POST', body: '{}' }
+                          );
+                          setMfaResetMessage({
+                            ok: true,
+                            text: res.hadMfa
+                              ? 'Two-step verification was reset.'
+                              : 'This user had not set up two-step verification.',
+                          });
+                        } catch (err: any) {
+                          setMfaResetMessage({ ok: false, text: err?.message || 'Reset failed.' });
+                        } finally {
+                          setMfaResetStage('idle');
+                        }
+                      }}
+                      className="shrink-0 px-2.5 py-1 border border-slate-300 dark:border-slate-700 rounded-md text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-900 cursor-pointer disabled:opacity-50"
+                    >
+                      {mfaResetStage === 'confirm' ? 'Confirm reset' : mfaResetStage === 'busy' ? 'Resetting…' : 'Reset 2-step'}
+                    </button>
+                  </div>
+                )}
+                {editingUser && mfaResetMessage && (
+                  <p
+                    role="status"
+                    className={`text-[11px] ${mfaResetMessage.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                  >
+                    {mfaResetMessage.text}
+                  </p>
+                )}
+                {editingUser && !connectToAd && (
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-slate-600 dark:text-slate-400">
+                        One-time reset code — give it to the user in person or by phone; they choose their own new password on the sign-in page.
+                      </span>
+                      <button
+                        type="button"
+                        disabled={resetCodeBusy}
+                        onClick={async () => {
+                          setResetCodeBusy(true);
+                          setResetCodeResult(null);
+                          try {
+                            const res = await fetchJson<{ code: string; expiresAt: string }>(
+                              `/api/master/users/${editingUser.id}/password-reset-code`,
+                              { method: 'POST', body: JSON.stringify({ resetMfa: resetCodeAlsoMfa }) }
+                            );
+                            setResetCodeResult({ ok: true, code: res.code, expiresAt: res.expiresAt });
+                          } catch (err: any) {
+                            setResetCodeResult({ ok: false, text: err?.message || 'Could not generate a reset code.' });
+                          } finally {
+                            setResetCodeBusy(false);
+                          }
+                        }}
+                        className="shrink-0 px-2.5 py-1 border border-slate-300 dark:border-slate-700 rounded-md text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-900 cursor-pointer disabled:opacity-50"
+                      >
+                        {resetCodeBusy ? 'Generating…' : 'Generate reset code'}
+                      </button>
+                    </div>
+                    <label className="flex items-center gap-2 text-[11px] text-slate-700 dark:text-slate-300 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={resetCodeAlsoMfa}
+                        onChange={(e) => setResetCodeAlsoMfa(e.target.checked)}
+                        className="rounded border-slate-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <span>Also reset two-step verification when the code is used</span>
+                    </label>
+                    {resetCodeResult && (
+                      <div
+                        role="status"
+                        className={`text-[11px] ${resetCodeResult.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                      >
+                        {resetCodeResult.ok ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <code className="px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 font-mono text-xs tracking-wider text-slate-900 dark:text-slate-100 select-all">
+                              {resetCodeResult.code}
+                            </code>
+                            <button
+                              type="button"
+                              onClick={() => void navigator.clipboard?.writeText(resetCodeResult.code || '')}
+                              className="px-2 py-0.5 border border-slate-300 dark:border-slate-700 rounded-md font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                            >
+                              Copy
+                            </button>
+                            <span>
+                              Shown once. Valid until {new Date(resetCodeResult.expiresAt || '').toLocaleString()}, single use.
+                            </span>
+                          </div>
+                        ) : (
+                          resetCodeResult.text
+                        )}
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
 

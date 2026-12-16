@@ -14,7 +14,9 @@ import 'dotenv/config';
 import express, { Request, Response, NextFunction } from 'express';
 import { handleRouteError } from './server/authHelpers.ts';
 import compression from 'compression';
+import { listPagingMiddleware } from './server/utils/listPaging.ts';
 import cookieParser from 'cookie-parser';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -58,6 +60,8 @@ import {
 import { setupVerificationRoutes } from './server/verificationRoutes.ts';
 import { registerAuthRoutes } from './server/routes/authRoutes.ts';
 import { registerEnterpriseAuthRoutes } from './server/routes/enterpriseAuthRoutes.ts';
+import { registerMfaRoutes } from './server/routes/mfaRoutes.ts';
+import { registerAccessRecoveryRoutes } from './server/routes/accessRecoveryRoutes.ts';
 import { registerRbacRoutes } from './server/routes/rbacRoutes.ts';
 import { registerMasterDataRoutes } from './server/routes/masterDataRoutes.ts';
 import { registerEnterpriseMasterDataRoutes } from './server/routes/enterpriseMasterDataRoutes.ts';
@@ -95,7 +99,7 @@ export { requireAuth, requireRole, requireCompanyScope, requireAppAccess, requir
 const RESTRICTED_STATIC_PATH_PATTERNS = [
   /(^|\/)\./i, // dotfiles (.env, .git, etc.)
   /^\/assets\/aistudio(\/|$)/i,
-  /^\/(docs|archive|data|recovery-checkpoints|server|scripts|extracted_docs|shared)(\/|$)/i,
+  /^\/(docs|archive|data|recovery-checkpoints|server|scripts|extracted_docs|shared|_reference|_not-for-customers)(\/|$)/i,
   /^\/dist\/server\.js(\/|$)/i,
   /^\/(web\.config|web\.iisnode\.config|ecosystem\.config\.cjs|package\.json|package-lock\.json|release-manifest\.json|bun\.lock|tsconfig\.json|vite\.config\.ts|server\.ts|server\.js|metadata\.json)$/i,
   /\.(zip|tar|tgz|gz|db|sqlite|sqlite3|bak|inasset-backup|inasset-db|md|env|pem|key|enc\.json|log|ps1|cjs)$/i,
@@ -142,11 +146,44 @@ function blockRestrictedStaticArtifacts(req: Request, res: Response, next: expre
   return next();
 }
 
+function isLoopbackAddress(addr: string | undefined | null): boolean {
+  const a = String(addr || '').toLowerCase();
+  return a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1';
+}
+
+/**
+ * Detailed health is shown to direct on-host probes (loopback socket with no proxy forwarding
+ * headers), or to everyone when ASSETPLUS_HEALTH_DETAIL=public is set for a monitoring network.
+ */
+function isHealthDetailAllowed(req: Request): boolean {
+  if (String(process.env.ASSETPLUS_HEALTH_DETAIL || '').toLowerCase() === 'public') return true;
+  const forwarded = req.headers['x-forwarded-for'] || req.headers['x-arr-log-id'] || req.headers['x-original-url'];
+  return isLoopbackAddress(req.socket?.remoteAddress) && !forwarded;
+}
+
+/**
+ * A-19: correlation ID on every request. Reuses a well-formed inbound X-Request-Id (from IIS or a
+ * load balancer), otherwise generates one, and echoes it in the response header.
+ */
+function requestIdMiddleware(req: Request, res: Response, next: NextFunction) {
+  const inbound = req.headers['x-request-id'];
+  const id =
+    typeof inbound === 'string' && /^[A-Za-z0-9._:-]{8,128}$/.test(inbound)
+      ? inbound
+      : crypto.randomUUID();
+  (req as any).requestId = id;
+  res.setHeader('X-Request-Id', id);
+  next();
+}
+
 export function createApp() {
   const app = express();
 
   // 1. Core Middleware (Gzip Compression, Route-Specific Body Parsers, Cookies, Public Static Assets)
+  app.use(requestIdMiddleware);
   app.use(compression({ threshold: 1024 }));
+  // Audit A-09: optional ?page=&page_size= on every list endpoint (unchanged when not supplied)
+  app.use('/api', listPagingMiddleware);
   const largePayloadJsonParser = express.json({ limit: '25mb' });
   const largePayloadUrlParser = express.urlencoded({ extended: true, limit: '25mb' });
   const LARGE_BODY_ROUTES = [
@@ -172,13 +209,35 @@ export function createApp() {
   app.use(express.static(path.resolve(process.cwd(), 'public'), { dotfiles: 'deny', index: false }));
 
   // 2. Startup Health Probe (Database-independent, zero secrets)
-  app.get('/api/health', (_req: Request, res: Response) => {
+  app.get('/api/health', (req: Request, res: Response) => {
     const startupReady = isStartupReady();
     const businessReady = isBusinessApiReady();
     const report = getLastStartupReport();
     const lifecycleState = getInstallationLifecycleState();
     const migrationBarrier = isMigrationMaintenanceBarrierActive();
-    res.status(businessReady && !migrationBarrier.active ? 200 : 503).json({
+    const httpStatus = businessReady && !migrationBarrier.active ? 200 : 503;
+    const publicStatus = migrationBarrier.recoveryRequired
+      ? 'migration_recovery_required'
+      : migrationBarrier.active
+      ? 'migration_maintenance'
+      : businessReady
+      ? 'ok'
+      : startupReady
+      ? 'provisioning_required'
+      : 'unavailable';
+
+    // A-11: remote callers get readiness only. Vault state, provider details, edition and restore
+    // file names are returned to direct on-host probes (or when explicitly enabled for monitoring).
+    if (!isHealthDetailAllowed(req)) {
+      return res.status(httpStatus).json({
+        status: publicStatus,
+        ready: businessReady && !migrationBarrier.active,
+        startupReady,
+        businessApiReady: businessReady && !migrationBarrier.active,
+      });
+    }
+
+    res.status(httpStatus).json({
       status:
         migrationBarrier.recoveryRequired
           ? 'migration_recovery_required'
@@ -250,6 +309,8 @@ export function createApp() {
   setupVerificationRoutes(app);
   registerAuthRoutes(app);
   registerEnterpriseAuthRoutes(app);
+  registerMfaRoutes(app);
+  registerAccessRecoveryRoutes(app);
   registerRbacRoutes(app);
   registerMasterDataRoutes(app);
   registerEnterpriseMasterDataRoutes(app);
@@ -321,6 +382,10 @@ function resolveListenPort(): number | string {
 }
 
 const PORT: number | string = resolveListenPort();
+
+// A-02: behind IIS ARR / nginx set ASSETPLUS_BIND_HOST=127.0.0.1 so the Node port cannot be reached
+// from the network directly (bypassing TLS, request filtering and upload limits). Default unchanged.
+const BIND_HOST: string = process.env.ASSETPLUS_BIND_HOST?.trim() || '0.0.0.0';
 
 // 6. Provider-Aware Initialization & HTTP Binding
 async function startServer() {
@@ -408,8 +473,8 @@ async function startServer() {
       ? app.listen(PORT, () => {
           console.log(`InAsset Platform server running on IIS named pipe ${PORT}`);
         })
-      : app.listen(Number(PORT), '0.0.0.0', () => {
-          console.log(`InAsset Platform server running on http://0.0.0.0:${PORT}`);
+      : app.listen(Number(PORT), BIND_HOST, () => {
+          console.log(`InAsset Platform server running on http://${BIND_HOST}:${PORT}`);
         });
 
   server.on('error', (err: any) => {

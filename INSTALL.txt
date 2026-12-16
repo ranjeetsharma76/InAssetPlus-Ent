@@ -1,0 +1,40 @@
+AssetPlus Enterprise - installing on Windows Server
+====================================================
+
+Before you start (on the server)
+  - Windows Server 2016 or later (or Windows 10/11 Pro), 64-bit
+  - Everything else is installed for you by Install-Prerequisites.ps1 (INAssetPlus.cmd runs it first):
+    IIS, Node.js 22 LTS, IIS URL Rewrite 2.1 and Application Request Routing 3.0.
+    It uses the installers in the "prerequisites" folder if present, otherwise downloads them
+    from nodejs.org / Microsoft and checks their hashes and code signatures.
+  - No internet on the server? On a PC with internet run:
+        .\Install-Prerequisites.ps1 -DownloadOnly
+    and copy the "prerequisites" folder next to the script (or build the package with
+    -IncludePrerequisites -IncludeDependencies).
+
+Install or upgrade
+  1. Copy this folder (or the zip) to the server and extract it.
+  2. Right-click INAssetPlus.cmd > Run as administrator.
+     With options, from an Administrator PowerShell in this folder:
+       .\INAssetPlus.ps1 -HostName assetplus.corp.local -CertificateThumbprint <thumbprint>
+  3. New installation: open the address shown, enter the setup token, finish the setup wizard,
+     download the Protected Key Backup, then run:
+       .\INAssetPlus.ps1 -Action CompleteSetup
+
+Running the same command again upgrades: your data, keys and settings are kept, the previous
+version is saved, and the SQLite database is copied to data\backups\pre-upgrade-* first.
+
+Other commands (Administrator PowerShell, in C:\inetpub\assetplus or this folder)
+  .\INAssetPlus.ps1 -Action Status
+  .\INAssetPlus.ps1 -Action NewSetupToken              setup token expired (60 minutes)
+  .\INAssetPlus.ps1 -Action Recover -User <name> [-ResetMfa]   nobody can sign in
+  .\INAssetPlus.ps1 -Action Rollback                   go back to the previous version
+  .\INAssetPlus.ps1 -Action Uninstall [-RemoveData]    data is kept unless -RemoveData
+
+Default locations
+  Application   C:\inetpub\assetplus           (IIS site "AssetPlus", app pool "AssetPlusPool")
+  Data          C:\ProgramData\AssetPlus\data
+  Key store     C:\ProgramData\AssetPlus\keystore   (back this up together with the data)
+  Logs          C:\ProgramData\AssetPlus\logs
+  Service       "AssetPlus" (runs as NT SERVICE\AssetPlus, Node.js on 127.0.0.1:3000)
+  Settings      C:\inetpub\assetplus\.env       (restart the AssetPlus service after editing)

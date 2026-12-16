@@ -409,7 +409,7 @@ export const SecurityAuditView: React.FC<SecurityAuditViewProps> = ({ currentUse
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Security Verification & Alerts Feed</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Live operational health checks across Inteva InAsset infrastructure.</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Live operational health checks across AssetPlus infrastructure.</p>
                 </div>
                 <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300">
                   Continuous Monitoring

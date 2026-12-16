@@ -382,7 +382,7 @@ export const InAssetPreferencesDrawer: React.FC<InAssetPreferencesDrawerProps> =
                     Default Landing Workspace on Sign-In
                   </label>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Choose whether sign-in opens InAsset Hub or launches a specific app directly.
+                    Choose whether sign-in opens AssetPlus Hub or launches a specific app directly.
                   </p>
                   <select
                     value={prefs.defaultLandingWorkspace || 'hub'}
@@ -394,7 +394,7 @@ export const InAssetPreferencesDrawer: React.FC<InAssetPreferencesDrawerProps> =
                     }
                     className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-medium text-xs"
                   >
-                    <option value="hub">InAsset Hub (Recommended Launcher)</option>
+                    <option value="hub">AssetPlus Hub (Recommended Launcher)</option>
                     {getUserAllowedApps(currentUser).map((appId) => (
                       <option key={appId} value={appId}>
                         {HUB_APP_MAP[appId]?.name || appId}

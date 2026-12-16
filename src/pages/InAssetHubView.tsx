@@ -15,7 +15,6 @@ import {
   UserCheck,
   Cpu,
   Factory,
-  ArrowUpRight,
   PlusCircle,
   Calculator,
   LockKeyhole,
@@ -163,6 +162,9 @@ function formatCompactINR(val: number): string {
   }).format(num);
 }
 
+/** Module links shown on each app card before "+N more". */
+const MODULE_LINKS_COLLAPSED = 3;
+
 export const InAssetHubView: React.FC<InAssetHubViewProps> = ({
   currentUser,
   allowedApps,
@@ -185,6 +187,7 @@ export const InAssetHubView: React.FC<InAssetHubViewProps> = ({
   onRefreshWorkspace,
 }) => {
   const [rollupData, setRollupData] = useState<ExecutiveRollupData | null>(null);
+  const [expandedModuleApps, setExpandedModuleApps] = useState<Set<string>>(() => new Set());
   const [demoStatus, setDemoStatus] = useState<DemoStatusSummary | null>(null);
   const [seedingDemo, setSeedingDemo] = useState(false);
   const [actionCentreSnap, setActionCentreSnap] = useState<HubActionCentreSnapshot | null>(null);
@@ -602,27 +605,6 @@ export const InAssetHubView: React.FC<InAssetHubViewProps> = ({
               </>
             )}
 
-            <div className="h-8 w-px bg-slate-200 dark:bg-slate-700" />
-
-            <button
-              type="button"
-              onClick={() => allowedApps.includes('operations') && onOpenApp('operations', 'alerts-reminders')}
-              className="text-left lg:text-right cursor-pointer group"
-              title="Open Lifecycle Alerts"
-            >
-              <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 group-hover:text-slate-800 dark:group-hover:text-slate-200 whitespace-nowrap">
-                Alerts
-              </div>
-              <div
-                className={`text-lg font-bold font-mono tabular-nums leading-tight mt-0.5 ${
-                  criticalAlertsCount > 0
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-emerald-600 dark:text-emerald-400'
-                }`}
-              >
-                {criticalAlertsCount}
-              </div>
-            </button>
           </div>
         </div>
       </section>
@@ -686,7 +668,6 @@ export const InAssetHubView: React.FC<InAssetHubViewProps> = ({
         allowedApps={allowedApps}
         onOpenApp={onOpenApp}
         onRollupLoaded={setRollupData}
-        userDeviceRatioText={allowedApps.includes('itam') ? userDeviceSummary.ratioText : undefined}
         portfolioFinancials={{
           grossCost: fleetMetrics.grossCost,
           totalNbv: fleetMetrics.totalNbv,
@@ -726,8 +707,10 @@ export const InAssetHubView: React.FC<InAssetHubViewProps> = ({
             return (
               <div
                 key={app.id}
-                className="group ap-surface border rounded-2xl p-4 sm:p-6 flex flex-col justify-between transition-all shadow-2xs hover:shadow-md"
+                className="group relative overflow-hidden ap-surface border rounded-2xl p-4 sm:p-6 flex flex-col justify-between transition-all shadow-2xs hover:shadow-md"
               >
+                {/* App accent line along the top edge */}
+                <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-[3px] ${app.accentSolid}`} />
                 <div>
                   {/* Card Header */}
                   <div className="flex items-start justify-between gap-3 flex-wrap sm:flex-nowrap">
@@ -750,20 +733,23 @@ export const InAssetHubView: React.FC<InAssetHubViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenApp(app.id)}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold text-white ${app.accentSolid} ${app.accentHover} transition cursor-pointer whitespace-nowrap shrink-0 shadow-2xs`}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-400 dark:hover:border-slate-500 transition cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <span>Open App</span>
-                      <ArrowUpRight className="w-3.5 h-3.5" />
+                      <ChevronRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
 
                   {/* Description */}
-                  <p className="mt-3.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                    {app.description}
+                  <p
+                    className="mt-3 text-xs text-slate-600 dark:text-slate-400 truncate"
+                    title={app.description}
+                  >
+                    {app.summary}
                   </p>
 
                   {/* Live App Telemetry Row */}
-                  <div className="mt-4 sm:mt-5 grid grid-cols-3 gap-2 sm:gap-3 py-3 sm:py-3.5 border-y border-slate-100 dark:border-slate-800/80">
+                  <div className="mt-3.5 sm:mt-4 grid grid-cols-3 gap-2 sm:gap-3 py-3 sm:py-3.5 border-y border-slate-100 dark:border-slate-800/80">
                     {stats.map((st) => (
                       <div key={st.label} className="min-w-0">
                         <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
@@ -787,7 +773,7 @@ export const InAssetHubView: React.FC<InAssetHubViewProps> = ({
                     Jump Directly To Module
                   </div>
                   <div className="flex flex-wrap gap-x-4 gap-y-2">
-                    {moduleLinks.map((m) => (
+                    {(expandedModuleApps.has(appId) ? moduleLinks : moduleLinks.slice(0, MODULE_LINKS_COLLAPSED)).map((m) => (
                       <button
                         key={m.tab}
                         type="button"
@@ -798,6 +784,23 @@ export const InAssetHubView: React.FC<InAssetHubViewProps> = ({
                         <ChevronRight className="w-3 h-3 text-slate-400 group-hover/link:translate-x-0.5 transition-transform" />
                       </button>
                     ))}
+                    {moduleLinks.length > MODULE_LINKS_COLLAPSED && (
+                      <button
+                        type="button"
+                        aria-expanded={expandedModuleApps.has(appId)}
+                        onClick={() =>
+                          setExpandedModuleApps((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(appId)) next.delete(appId);
+                            else next.add(appId);
+                            return next;
+                          })
+                        }
+                        className={`text-xs font-semibold ${app.accentText} hover:underline cursor-pointer`}
+                      >
+                        {expandedModuleApps.has(appId) ? 'Show less' : `+${moduleLinks.length - MODULE_LINKS_COLLAPSED} more`}
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

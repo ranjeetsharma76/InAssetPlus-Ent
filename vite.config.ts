@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import os from 'os';
 import path from 'path';
 import {defineConfig} from 'vite';
 
@@ -42,11 +43,17 @@ export default defineConfig(() => {
       holdUntilCrawlEnd: true,
     },
     server: {
-      allowedHosts: true as const,
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modify—file watching is disabled to prevent flickering during agent edits.
+      // Audit A-20: the dev server answers localhost, IP addresses and this machine's name only.
+      // Add more names with ASSETPLUS_DEV_ALLOWED_HOSTS=name1,name2 (production does not use Vite).
+      allowedHosts: [
+        os.hostname(),
+        ...String(process.env.ASSETPLUS_DEV_ALLOWED_HOSTS || '')
+          .split(',')
+          .map((h) => h.trim())
+          .filter(Boolean),
+      ],
+      // Full-page reload instead of hot module replacement (the API and SPA share one Express server).
       hmr: false,
-      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
   };

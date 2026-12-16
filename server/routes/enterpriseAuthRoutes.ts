@@ -15,7 +15,9 @@ import crypto from 'node:crypto';
 import { getActiveDb } from '../database/providerRegistry.ts';
 import { caseInsensitiveEquals } from '../database/dialectSql.ts';
 import { AuthenticatedUser, handleRouteError, HttpError } from '../authHelpers.ts';
-import { verifyPassword } from '../middleware/authMiddleware.ts';
+import { runDummyScryptAsync, verifyPasswordAsync } from '../middleware/authMiddleware.ts';
+import { createMfaChallenge } from '../auth/mfaService.ts';
+import { evaluateMfaForPasswordLogin } from './mfaRoutes.ts';
 import { resolveUserAuthorizationContext } from '../rbac/authorizationEngine.ts';
 import { getSecurityPolicySettings } from '../security/passwordPolicy.ts';
 import {
@@ -58,12 +60,9 @@ const DUMMY_SALT = '00112233445566778899aabbccddeeff';
 const GENERIC_EMERGENCY_FAIL_MSG =
   'Emergency administrator verification failed or account is not authorized for emergency local recovery.';
 
-function runDummyScrypt(pw: string): void {
-  try {
-    crypto.scryptSync(pw.slice(0, 128), DUMMY_SALT, 64);
-  } catch {
-    // Timing equalization
-  }
+// A-08: async so emergency sign-in attempts do not block the event loop
+function runDummyScrypt(pw: string): Promise<void> {
+  return runDummyScryptAsync(pw, DUMMY_SALT);
 }
 
 const OIDC_TX_COOKIE_NAME = 'InAsset.Auth.OidcTx';
@@ -420,7 +419,7 @@ export function registerEnterpriseAuthRoutes(app: Express): void {
       );
 
       if (!user || !user.is_active || !Number(user.is_emergency_admin)) {
-        runDummyScrypt(password);
+        await runDummyScrypt(password);
         try {
           await appendAuditLog(activeDb, {
             companyId: null,
@@ -439,17 +438,17 @@ export function registerEnterpriseAuthRoutes(app: Express): void {
 
       const authz = await resolveUserAuthorizationContext(Number(user.id), activeDb);
       if (!authz.isGlobalAdmin) {
-        runDummyScrypt(password);
+        await runDummyScrypt(password);
         return res.status(403).json({ error: GENERIC_EMERGENCY_FAIL_MSG });
       }
 
       const lockedUntilMs = user.locked_until ? new Date(user.locked_until).getTime() : 0;
       if (lockedUntilMs > nowMs) {
-        runDummyScrypt(password);
+        await runDummyScrypt(password);
         return res.status(401).json({ error: GENERIC_EMERGENCY_FAIL_MSG });
       }
 
-      if (!verifyPassword(password, user.password_hash)) {
+      if (!(await verifyPasswordAsync(password, user.password_hash))) {
         await activeDb.withTransaction(async (tx) => {
           await tx.execute(
             'UPDATE users SET failed_login_count = failed_login_count + 1, updated_at = ? WHERE id = ?',
@@ -475,6 +474,24 @@ export function registerEnterpriseAuthRoutes(app: Express): void {
           });
         });
         return res.status(401).json({ error: GENERIC_EMERGENCY_FAIL_MSG });
+      }
+
+      // A-03: emergency administrators always use two-step verification when enforcement is on
+      const mfa = await evaluateMfaForPasswordLogin(user, authz);
+      if (mfa.needed) {
+        const challenge = createMfaChallenge({
+          userId: Number(user.id),
+          purpose: 'EMERGENCY',
+          enrollmentRequired: mfa.enrollmentRequired,
+          clientIp,
+        });
+        return res.json({
+          success: false,
+          mfaRequired: true,
+          enrollmentRequired: mfa.enrollmentRequired,
+          challengeToken: challenge.challengeToken,
+          expiresInSeconds: challenge.expiresInSeconds,
+        });
       }
 
       const sessionResult = await issueApplicationSession({
@@ -548,7 +565,7 @@ export function registerEnterpriseAuthRoutes(app: Express): void {
 
   app.put('/api/admin/auth/providers/:providerId', async (req: Request, res: Response) => {
     try {
-      const currentUser = (req as any).user as AuthenticatedUser;
+      const currentUser = req.user!;
       const rawId = String(req.params.providerId || '').trim().toUpperCase();
       if (!isSupportedProviderId(rawId)) {
         return res.status(400).json({ error: `Unsupported authentication provider '${rawId}'.` });
@@ -623,7 +640,7 @@ export function registerEnterpriseAuthRoutes(app: Express): void {
 
   app.post('/api/admin/auth/emergency-admin/:userId', async (req: Request, res: Response) => {
     try {
-      const currentUser = (req as any).user as AuthenticatedUser;
+      const currentUser = req.user!;
       if (!currentUser?.authz?.isGlobalAdmin) {
         return res.status(403).json({
           error: 'Forbidden: Only a Global Administrator can designate or revoke protected Local Emergency Administrators.',
@@ -653,7 +670,7 @@ export function registerEnterpriseAuthRoutes(app: Express): void {
 
   app.get('/api/admin/auth/identities', async (req: Request, res: Response) => {
     try {
-      const currentUser = (req as any).user as AuthenticatedUser;
+      const currentUser = req.user!;
       const activeDb = getActiveDb();
       const userId = req.query.user_id ? Number(req.query.user_id) : undefined;
       const providerId =
@@ -676,7 +693,7 @@ export function registerEnterpriseAuthRoutes(app: Express): void {
 
   app.post('/api/admin/auth/identities', async (req: Request, res: Response) => {
     try {
-      const currentUser = (req as any).user as AuthenticatedUser;
+      const currentUser = req.user!;
       const body = req.body || {};
       const userId = Number(body.userId);
       if (!Number.isInteger(userId) || userId <= 0) {
@@ -702,7 +719,7 @@ export function registerEnterpriseAuthRoutes(app: Express): void {
 
   app.post('/api/admin/auth/identities/:id/revoke', async (req: Request, res: Response) => {
     try {
-      const currentUser = (req as any).user as AuthenticatedUser;
+      const currentUser = req.user!;
       const identityId = Number(req.params.id);
       if (!Number.isInteger(identityId) || identityId <= 0) {
         return res.status(400).json({ error: 'Invalid external identity link ID.' });
@@ -721,7 +738,7 @@ export function registerEnterpriseAuthRoutes(app: Express): void {
 
   app.get('/api/admin/auth/pending-identities', async (req: Request, res: Response) => {
     try {
-      const currentUser = (req as any).user as AuthenticatedUser;
+      const currentUser = req.user!;
       if (!currentUser?.authz?.isGlobalAdmin) {
         return res.status(403).json({
           error: 'Forbidden: Only Global Administrators can inspect global unmapped external identity requests.',
@@ -738,7 +755,7 @@ export function registerEnterpriseAuthRoutes(app: Express): void {
 
   app.post('/api/admin/auth/pending-identities/:id/deny', async (req: Request, res: Response) => {
     try {
-      const currentUser = (req as any).user as AuthenticatedUser;
+      const currentUser = req.user!;
       if (!currentUser?.authz?.isGlobalAdmin) {
         return res.status(403).json({
           error: 'Forbidden: Only Global Administrators can deny global unmapped external identity requests.',

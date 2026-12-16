@@ -25,7 +25,7 @@ import {
   Clock,
   ClipboardList,
 } from 'lucide-react';
-import { fetchJson } from '../lib/api.ts';
+import { fetchJson, fetchAllPages } from '../lib/api.ts';
 import { exportToCsv } from '../lib/exportService.ts';
 import { InAssetDataGrid, ExtendedColumnDefinition } from '../components/grid/InAssetDataGrid.tsx';
 import { appConfirm } from '../components/ui/FeedbackProvider.tsx';
@@ -129,7 +129,7 @@ export const PhysicalVerificationView: React.FC<PhysicalVerificationViewProps> =
 
       const [campsRes, discRes, polsRes, sitesRes, catsRes] = await Promise.all([
         fetchJson<VerificationCampaign[]>(`/api/verification/campaigns${domainQs}`),
-        fetchJson<VerificationDiscrepancy[]>(`/api/verification/discrepancies${domainQs}`),
+        fetchAllPages<VerificationDiscrepancy>(`/api/verification/discrepancies${domainQs}`),
         fetchJson<VerificationPolicy[]>(`/api/verification/policies${domainQs}`),
         fetchJson<Site[]>(`/api/master/sites${companyQs}`).catch(() => []),
         fetchJson<AssetCategory[]>('/api/master/categories').catch(() => []),

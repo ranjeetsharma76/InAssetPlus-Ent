@@ -35,6 +35,8 @@ import {
   transitionWorkOrderLifecycle,
   updateWorkOrderTask,
 } from './services/eamMaintenanceService.ts';
+import { assertReferenceInCompany, assertVendorInScope } from './security/referenceIntegrity.ts';
+import { queryListPage, readListPage } from './utils/listPaging.ts';
 
 async function nextEamCode(
   dbCtx: ITransactionContext,
@@ -77,7 +79,7 @@ export function registerEamRoutes(app: Express) {
   app.get('/api/eam/assets', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, false);
       const rows = await activeDb.queryAll(
         `
@@ -129,7 +131,7 @@ export function registerEamRoutes(app: Express) {
   app.post('/api/eam/assets', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
       const {
         name,
@@ -156,6 +158,9 @@ export function registerEamRoutes(app: Express) {
       if (!name || !site_id) {
         return res.status(400).json({ error: 'name and site_id are required' });
       }
+      // A-05: linked records must belong to the same legal entity
+      await assertReferenceInCompany(activeDb, 'sites', site_id, Number(companyId), 'site');
+      await assertReferenceInCompany(activeDb, 'departments', department_id, Number(companyId), 'department');
 
       const now = new Date().toISOString();
       const catCodeMap: Record<string, string[]> = {
@@ -281,11 +286,11 @@ export function registerEamRoutes(app: Express) {
   app.put('/api/eam/assets/:assetId', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const assetId = Number(req.params.assetId);
       const asset = await activeDb.queryOne<any>('SELECT * FROM assets WHERE id = ?', [assetId]);
       if (!asset) return res.status(404).json({ error: 'EAM asset not found' });
-      assertTenantAccess(user, asset.company_id, 'EAM asset');
+      assertTenantAccess(user, asset.company_id, 'EAM asset', { siteId: asset.site_id });
       if (String(asset.asset_domain || 'ITAM').toUpperCase() !== 'EAM') {
         return res.status(400).json({ error: 'Target asset belongs to ITAM domain and cannot be managed as EAM equipment.' });
       }
@@ -379,7 +384,7 @@ export function registerEamRoutes(app: Express) {
   app.get('/api/eam/meters', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, false);
       const rows = await activeDb.queryAll(
         `
@@ -402,13 +407,13 @@ export function registerEamRoutes(app: Express) {
   app.post('/api/eam/meters', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const { asset_id, reading_value, meter_unit, is_rollover = false, notes = '' } = req.body;
       const asset = await activeDb.queryOne<any>('SELECT id, company_id, asset_domain FROM assets WHERE id = ?', [
         Number(asset_id),
       ]);
       if (!asset) return res.status(404).json({ error: 'EAM asset not found' });
-      assertTenantAccess(user, asset.company_id, 'EAM asset');
+      assertTenantAccess(user, asset.company_id, 'EAM asset', { siteId: asset.site_id });
       if (String(asset.asset_domain || 'ITAM').toUpperCase() !== 'EAM') {
         return res.status(400).json({ error: 'Meter & calibration readings can only be recorded for EAM assets.' });
       }
@@ -433,7 +438,7 @@ export function registerEamRoutes(app: Express) {
   app.get('/api/eam/spare-parts', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, false);
       const rows = await activeDb.queryAll(
         `
@@ -455,7 +460,7 @@ export function registerEamRoutes(app: Express) {
   app.post('/api/eam/spare-parts', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
       const {
         part_number,
@@ -518,12 +523,12 @@ export function registerEamRoutes(app: Express) {
   app.post('/api/eam/spare-parts/:id/restock', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const id = Number(req.params.id);
       const addQty = Number(req.body.quantity);
       const part = await activeDb.queryOne<any>('SELECT * FROM eam_spare_parts WHERE id = ?', [id]);
       if (!part) return res.status(404).json({ error: 'Spare part not found' });
-      assertTenantAccess(user, part.company_id, 'spare part');
+      assertTenantAccess(user, part.company_id, 'spare part', { siteId: part.site_id });
 
       const updated = await recordSparePartRestock(activeDb, {
         companyId: Number(part.company_id),
@@ -543,15 +548,15 @@ export function registerEamRoutes(app: Express) {
   app.get('/api/eam/work-orders', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const scopedSql = buildScopedSqlFilter(
         user,
         'eam.work_orders.read',
         { companyCol: 'wo.company_id', siteCol: 'a.site_id' },
         { requestedCompanyId: req.query.company_id, requestedSiteId: req.query.site_id }
       );
-      const workOrders = await activeDb.queryAll<any>(
-        `
+      const workOrders = await queryListPage<any>(activeDb, res, readListPage(req.query), {
+        selectSql: `
           SELECT wo.*, a.asset_number, a.name as asset_name, a.site_id as asset_site_id,
                  ep.eam_class, ep.criticality, s.name as site_name
           FROM eam_work_orders wo
@@ -559,19 +564,30 @@ export function registerEamRoutes(app: Express) {
           LEFT JOIN eam_asset_profiles ep ON ep.asset_id = a.id
           LEFT JOIN sites s ON s.id = a.site_id
           WHERE ${scopedSql.clause}
-          ORDER BY CASE wo.status WHEN 'IN_PROGRESS' THEN 0 WHEN 'DISPATCHED' THEN 1 WHEN 'OPEN' THEN 2 WHEN 'ON_HOLD' THEN 3 ELSE 4 END, wo.scheduled_date ASC
         `,
-        scopedSql.params
-      );
+        params: scopedSql.params,
+        orderBy:
+          "CASE wo.status WHEN 'IN_PROGRESS' THEN 0 WHEN 'DISPATCHED' THEN 1 WHEN 'OPEN' THEN 2 WHEN 'ON_HOLD' THEN 3 ELSE 4 END, wo.scheduled_date ASC, wo.id ASC",
+      });
 
-      const partsRows = await activeDb.queryAll<any>(
-        `
-          SELECT wop.*, sp.part_number, sp.name as part_name, sp.unit_of_measure
-          FROM eam_work_order_parts wop
-          JOIN eam_spare_parts sp ON sp.id = wop.spare_part_id
-          ORDER BY wop.deducted_at DESC
-        `
-      );
+      // Only the consumed parts of the work orders being returned (previously every company's parts were read)
+      const woIds = workOrders.map((wo) => Number(wo.id));
+      const partsRows: any[] = [];
+      for (let i = 0; i < woIds.length; i += 500) {
+        const chunk = woIds.slice(i, i + 500);
+        partsRows.push(
+          ...(await activeDb.queryAll<any>(
+            `
+              SELECT wop.*, sp.part_number, sp.name as part_name, sp.unit_of_measure
+              FROM eam_work_order_parts wop
+              JOIN eam_spare_parts sp ON sp.id = wop.spare_part_id
+              WHERE wop.work_order_id IN (${chunk.map(() => '?').join(', ')})
+              ORDER BY wop.deducted_at DESC
+            `,
+            chunk
+          ))
+        );
+      }
 
       const partsByWo = new Map<number, any[]>();
       for (const p of partsRows) {
@@ -594,7 +610,7 @@ export function registerEamRoutes(app: Express) {
   app.post('/api/eam/work-orders', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
       const {
         asset_id,
@@ -623,6 +639,8 @@ export function registerEamRoutes(app: Express) {
       }
 
       const now = new Date().toISOString();
+      // A-05: linked records must belong to the same legal entity
+      await assertReferenceInCompany(activeDb, 'employees', technician_employee_id, Number(companyId), 'technician');
       let resolvedTechName = technician_name;
       if (!resolvedTechName && technician_employee_id) {
         const emp = await activeDb.queryOne<{ display_name: string }>(
@@ -672,7 +690,7 @@ export function registerEamRoutes(app: Express) {
   app.put('/api/eam/work-orders/:id', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const id = Number(req.params.id);
       const wo = await activeDb.queryOne<any>(
         `SELECT wo.*, a.site_id as asset_site_id
@@ -682,7 +700,7 @@ export function registerEamRoutes(app: Express) {
         [id]
       );
       if (!wo) return res.status(404).json({ error: 'Work order not found' });
-      assertTenantAccess(user, wo.company_id, 'work order');
+      assertTenantAccess(user, wo.company_id, 'work order', { siteId: wo.site_id });
 
       const {
         status,
@@ -738,12 +756,12 @@ export function registerEamRoutes(app: Express) {
   app.post('/api/eam/work-orders/:id/consume-part', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const woId = Number(req.params.id);
       const { spare_part_id, quantity_used = 1 } = req.body;
       const wo = await activeDb.queryOne<any>('SELECT * FROM eam_work_orders WHERE id = ?', [woId]);
       if (!wo) return res.status(404).json({ error: 'Work order not found' });
-      assertTenantAccess(user, wo.company_id, 'work order');
+      assertTenantAccess(user, wo.company_id, 'work order', { siteId: wo.site_id });
 
       const result = await issueSparePartToWorkOrder(activeDb, {
         companyId: Number(wo.company_id),
@@ -763,7 +781,7 @@ export function registerEamRoutes(app: Express) {
   app.get('/api/eam/rma-recalls', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, false);
       const rows = await activeDb.queryAll(
         `
@@ -786,7 +804,7 @@ export function registerEamRoutes(app: Express) {
   app.post('/api/eam/rma-recalls', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
       const {
         record_type = 'RMA',
@@ -846,11 +864,11 @@ export function registerEamRoutes(app: Express) {
   app.put('/api/eam/rma-recalls/:id', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const id = Number(req.params.id);
       const rma = await activeDb.queryOne<any>('SELECT * FROM eam_rma_recalls WHERE id = ?', [id]);
       if (!rma) return res.status(404).json({ error: 'RMA/Recall record not found' });
-      assertTenantAccess(user, rma.company_id, 'RMA/Recall record');
+      assertTenantAccess(user, rma.company_id, 'RMA/Recall record', { siteId: rma.site_id });
 
       const { status, replacement_serial, notes } = req.body;
       const now = new Date().toISOString();
@@ -891,7 +909,7 @@ export function registerEamRoutes(app: Express) {
   app.get('/api/eam/pm-schedules', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const rows = await listPmSchedules(activeDb, companyId);
       res.json(rows);
@@ -903,7 +921,7 @@ export function registerEamRoutes(app: Express) {
   app.post('/api/eam/pm-schedules', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
       const created = await createPmSchedule(activeDb, {
         companyId,
@@ -930,7 +948,7 @@ export function registerEamRoutes(app: Express) {
   app.post('/api/eam/pm-schedules/generate-due', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
       const result = await generateDuePmWorkOrders(activeDb, {
         companyId,
@@ -946,12 +964,12 @@ export function registerEamRoutes(app: Express) {
   app.get('/api/eam/work-orders/:id/tasks', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const wo = await activeDb.queryOne<any>('SELECT company_id FROM eam_work_orders WHERE id = ?', [
         Number(req.params.id),
       ]);
       if (!wo) return res.status(404).json({ error: 'Work order not found' });
-      assertTenantAccess(user, wo.company_id, 'work order');
+      assertTenantAccess(user, wo.company_id, 'work order', { siteId: wo.site_id });
       const tasks = await listWorkOrderTasks(activeDb, Number(wo.company_id), Number(req.params.id));
       res.json(tasks);
     } catch (err) {
@@ -962,12 +980,12 @@ export function registerEamRoutes(app: Express) {
   app.post('/api/eam/work-orders/:id/tasks', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const wo = await activeDb.queryOne<any>('SELECT company_id FROM eam_work_orders WHERE id = ?', [
         Number(req.params.id),
       ]);
       if (!wo) return res.status(404).json({ error: 'Work order not found' });
-      assertTenantAccess(user, wo.company_id, 'work order');
+      assertTenantAccess(user, wo.company_id, 'work order', { siteId: wo.site_id });
       const task = await addWorkOrderTask(
         activeDb,
         Number(wo.company_id),
@@ -984,12 +1002,12 @@ export function registerEamRoutes(app: Express) {
   app.put('/api/eam/work-orders/:id/tasks/:taskId', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const wo = await activeDb.queryOne<any>('SELECT company_id FROM eam_work_orders WHERE id = ?', [
         Number(req.params.id),
       ]);
       if (!wo) return res.status(404).json({ error: 'Work order not found' });
-      assertTenantAccess(user, wo.company_id, 'work order');
+      assertTenantAccess(user, wo.company_id, 'work order', { siteId: wo.site_id });
       const updated = await updateWorkOrderTask(activeDb, {
         companyId: Number(wo.company_id),
         workOrderId: Number(req.params.id),
@@ -1007,11 +1025,11 @@ export function registerEamRoutes(app: Express) {
   app.post('/api/eam/work-orders/:id/return-part', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const woId = Number(req.params.id);
       const wo = await activeDb.queryOne<any>('SELECT company_id FROM eam_work_orders WHERE id = ?', [woId]);
       if (!wo) return res.status(404).json({ error: 'Work order not found' });
-      assertTenantAccess(user, wo.company_id, 'work order');
+      assertTenantAccess(user, wo.company_id, 'work order', { siteId: wo.site_id });
 
       const result = await returnSparePartFromWorkOrder(activeDb, {
         companyId: Number(wo.company_id),
@@ -1030,7 +1048,7 @@ export function registerEamRoutes(app: Express) {
   app.get('/api/eam/spare-parts/movements', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const sparePartId = req.query.spare_part_id ? Number(req.query.spare_part_id) : undefined;
       const rows = await listSparePartMovements(activeDb, companyId, sparePartId);
@@ -1043,7 +1061,7 @@ export function registerEamRoutes(app: Express) {
   app.get('/api/eam/reliability-metrics', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.query.company_id, true)!;
       const metrics = await computeEamReliabilityMetrics(activeDb, companyId);
       res.json(metrics);
@@ -1055,8 +1073,10 @@ export function registerEamRoutes(app: Express) {
   app.post('/api/eam/rma-recalls/campaign', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const companyId = resolveTenantCompanyId(user, req.body.company_id, true)!;
+      // A-05: linked records must belong to the same legal entity
+      await assertVendorInScope(activeDb, req.body.vendor_id, Number(companyId));
       const result = await initiateRecallCampaign(activeDb, {
         companyId,
         recallReference: req.body.recall_reference,

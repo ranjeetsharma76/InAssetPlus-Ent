@@ -14,6 +14,9 @@ import {
   hashSessionToken,
   generateSessionPublicId,
   verifyPassword,
+  verifyPasswordAsync,
+  hashPasswordAsync,
+  runDummyScryptAsync,
   getCookieOptions,
   requireAuth,
 } from '../middleware/authMiddleware.ts';
@@ -46,17 +49,16 @@ import {
 import { RbacAssignmentScopeType } from '../rbac/types.ts';
 import { getServerEditionProfile } from '../../shared/editionProfile.ts';
 import { appendAuditLog } from '../services/auditLedgerService.ts';
+import { createMfaChallenge } from '../auth/mfaService.ts';
+import { evaluateMfaForPasswordLogin } from './mfaRoutes.ts';
 
 const GENERIC_AUTH_FAILURE_MESSAGE =
   'Invalid username or password, or sign-in is temporarily restricted.';
 const DUMMY_SALT = '00112233445566778899aabbccddeeff';
 
-function runConstantTimeDummyHash(passwordInput: string): void {
-  try {
-    crypto.scryptSync(passwordInput.slice(0, 128), DUMMY_SALT, 64);
-  } catch {
-    // Best-effort timing equalization for nonexistent accounts
-  }
+// A-08: async so sign-in bursts do not block the event loop
+function runConstantTimeDummyHash(passwordInput: string): Promise<void> {
+  return runDummyScryptAsync(passwordInput, DUMMY_SALT);
 }
 
 export function resolveClientIp(req: Request): string {
@@ -94,7 +96,7 @@ export function registerAuthRoutes(app: Express) {
   app.get('/api/auth/me', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser = (req as any).user as AuthenticatedUser | null;
+      const currentUser = req.user ?? null;
       const sanitizePublicLogo = (raw: unknown): string | null => {
         if (typeof raw !== 'string') return null;
         const trimmed = raw.trim();
@@ -229,7 +231,7 @@ export function registerAuthRoutes(app: Express) {
 
       // Unknown or inactive account: perform dummy hash for timing consistency and return generic 401
       if (!user || !user.is_active) {
-        runConstantTimeDummyHash(password);
+        await runConstantTimeDummyHash(password);
         try {
           await appendAuditLog(activeDb, {
             companyId: null,
@@ -260,7 +262,7 @@ export function registerAuthRoutes(app: Express) {
       // Do NOT extend locked_until on repeated probes during an active lockout window (prevents lockout DoS abuse).
       const lockedUntilMs = user.locked_until ? new Date(user.locked_until).getTime() : 0;
       if (lockedUntilMs > nowMs) {
-        runConstantTimeDummyHash(password);
+        await runConstantTimeDummyHash(password);
         try {
           await appendAuditLog(activeDb, {
             companyId: null,
@@ -278,7 +280,7 @@ export function registerAuthRoutes(app: Express) {
         return res.status(401).json({ error: GENERIC_AUTH_FAILURE_MESSAGE });
       }
 
-      const isPasswordValid = verifyPassword(password, user.password_hash);
+      const isPasswordValid = await verifyPasswordAsync(password, user.password_hash);
       if (!isPasswordValid) {
         await activeDb.withTransaction(async (tx) => {
           await tx.execute(
@@ -334,6 +336,40 @@ export function registerAuthRoutes(app: Express) {
         });
 
         return res.status(401).json({ error: GENERIC_AUTH_FAILURE_MESSAGE });
+      }
+
+      // A-03: two-step verification. No session exists until the second factor succeeds.
+      const mfa = await evaluateMfaForPasswordLogin(user, authz);
+      if (mfa.needed) {
+        const challenge = createMfaChallenge({
+          userId: Number(user.id),
+          purpose: 'LOGIN',
+          enrollmentRequired: mfa.enrollmentRequired,
+          clientIp,
+        });
+        try {
+          await appendAuditLog(activeDb, {
+            companyId: null,
+            siteId: null,
+            targetType: 'AUTH',
+            targetId: Number(user.id),
+            eventType: mfa.enrollmentRequired ? 'MFA_ENROLMENT_REQUIRED' : 'MFA_CHALLENGE_ISSUED',
+            actorUserId: Number(user.id),
+            occurredAt: nowIso,
+            reason: `Password accepted; two-step verification ${
+              mfa.enrollmentRequired ? 'setup' : 'code'
+            } required from ${clientIp}`,
+          });
+        } catch {
+          // Best-effort audit
+        }
+        return res.json({
+          success: false,
+          mfaRequired: true,
+          enrollmentRequired: mfa.enrollmentRequired,
+          challengeToken: challenge.challengeToken,
+          expiresInSeconds: challenge.expiresInSeconds,
+        });
       }
 
       // Successful authentication: rotate any prior session, reset lockout, and issue digest-backed session
@@ -401,7 +437,7 @@ export function registerAuthRoutes(app: Express) {
   // Self-service password change for authenticated LOCAL users (enforces security policy + invalidates other sessions)
   app.post('/api/auth/change-password', requireAuth, async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const currentSessionId = Number((req as any).currentSessionId || -1);
       const { current_password, new_password } = req.body || {};
 
@@ -428,7 +464,7 @@ export function registerAuthRoutes(app: Express) {
         });
       }
 
-      if (!verifyPassword(current_password, userRow.password_hash)) {
+      if (!(await verifyPasswordAsync(current_password, userRow.password_hash))) {
         return res.status(401).json({ error: 'Current password verification failed.' });
       }
       if (String(new_password) === String(current_password)) {
@@ -436,13 +472,13 @@ export function registerAuthRoutes(app: Express) {
       }
 
       const policy = await getSecurityPolicySettings(activeDb);
-      const validation = validatePasswordAgainstPolicy(new_password, policy);
+      const validation = validatePasswordAgainstPolicy(new_password, policy, { username: currentUser.username });
       if (!validation.valid) {
         return res.status(400).json({ error: validation.error });
       }
 
       const nowIso = new Date().toISOString();
-      const nextHash = hashPassword(String(new_password));
+      const nextHash = await hashPasswordAsync(String(new_password));
 
       await activeDb.withTransaction(async (tx) => {
         await tx.execute(
@@ -553,7 +589,7 @@ export function registerAuthRoutes(app: Express) {
   // ==========================================
   app.get('/api/master/users', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const scope = resolveAuthorizedScopeForPermission(currentUser, 'users.read', {
         requestedCompanyId: req.query.company_id,
       });
@@ -680,7 +716,7 @@ export function registerAuthRoutes(app: Express) {
 
   app.post('/api/master/users', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const {
         username,
         display_name,
@@ -858,7 +894,7 @@ export function registerAuthRoutes(app: Express) {
       let effectivePassword = typeof password === 'string' ? password.trim() : '';
       if (normalizedAuthProvider === 'LOCAL') {
         const policy = await getSecurityPolicySettings(activeDb);
-        const validation = validatePasswordAgainstPolicy(effectivePassword, policy);
+        const validation = validatePasswordAgainstPolicy(effectivePassword, policy, { username: typeof username === "string" ? username : null });
         if (!validation.valid) {
           return res.status(400).json({ error: validation.error });
         }
@@ -960,7 +996,7 @@ export function registerAuthRoutes(app: Express) {
 
   app.put('/api/master/users/:id', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const targetId = Number(req.params.id);
       if (!Number.isInteger(targetId) || targetId <= 0) {
         return res.status(400).json({ error: 'Invalid user identifier' });
@@ -1104,7 +1140,7 @@ export function registerAuthRoutes(app: Express) {
         }
         if (effectiveAuthProvider === 'LOCAL') {
           const policy = await getSecurityPolicySettings(activeDb);
-          const validation = validatePasswordAgainstPolicy(password, policy);
+          const validation = validatePasswordAgainstPolicy(password, policy, { username: existingRow.username });
           if (!validation.valid) {
             return res.status(400).json({ error: validation.error });
           }
@@ -1239,7 +1275,7 @@ export function registerAuthRoutes(app: Express) {
   // Authorized Administrator account unlock endpoint (Scoped RBAC aware)
   app.post('/api/master/users/:id/unlock', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const targetId = Number(req.params.id);
       if (!Number.isInteger(targetId) || targetId <= 0) {
         return res.status(400).json({ error: 'Invalid user identifier' });

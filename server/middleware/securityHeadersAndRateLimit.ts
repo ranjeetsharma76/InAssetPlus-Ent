@@ -4,8 +4,10 @@
  * Design principles:
  * - Safe with reverse proxies (IIS ARR / nginx): defaults Express `trust proxy` to `'loopback'`
  *   so arbitrary user-supplied X-Forwarded-For headers from untrusted clients cannot spoof IP identity.
- * - Memory-bounded in-process rate limiter for single-node deployments (with documented
- *   external Redis/SQL store requirement for multi-node horizontal scale).
+ * - Memory-bounded in-process rate limiter by default. Audit A-07: set
+ *   ASSETPLUS_RATE_LIMIT_STORE=database to keep the counters in the application database instead,
+ *   so limits are shared by every instance (PM2 cluster, several servers) and survive restarts.
+ *   If the database cannot be reached the limiter falls back to memory; it never fails open.
  * - Full compatibility with Vite dev preview, iframe hosting, API JSON, and authenticated file downloads.
  */
 
@@ -31,6 +33,61 @@ export interface RateLimiterOptions {
   maxRequests: number;
   keyGenerator?: (req: Request) => string | null;
   message?: string;
+}
+
+type RateLimitStoreMode = 'memory' | 'database';
+
+export function resolveRateLimitStoreMode(): RateLimitStoreMode {
+  return String(process.env.ASSETPLUS_RATE_LIMIT_STORE || '').trim().toLowerCase() === 'database'
+    ? 'database'
+    : 'memory';
+}
+
+let lastDbSweepAt = 0;
+let dbStoreWarned = false;
+
+/** Atomically counts one hit in the shared table; returns the bucket after the hit. */
+async function hitDatabaseBucket(key: string, windowMs: number, nowMs: number): Promise<RateBucket> {
+  const { getActiveDb } = await import('../database/providerRegistry.ts');
+  const db = getActiveDb();
+  const resetAt = nowMs + windowMs;
+  let row: { hit_count: number; reset_at: number } | undefined;
+  if (db.dialect === 'mssql') {
+    row = await db.queryOne<{ hit_count: number; reset_at: number }>(
+      `MERGE [dbo].[rate_limit_buckets] WITH (HOLDLOCK) AS t
+       USING (SELECT CAST(? AS NVARCHAR(300)) AS bucket_key) AS s ON t.bucket_key = s.bucket_key
+       WHEN MATCHED AND t.reset_at <= ? THEN UPDATE SET hit_count = 1, reset_at = ?
+       WHEN MATCHED THEN UPDATE SET hit_count = t.hit_count + 1
+       WHEN NOT MATCHED THEN INSERT (bucket_key, hit_count, reset_at) VALUES (s.bucket_key, 1, ?)
+       OUTPUT inserted.hit_count, inserted.reset_at;`,
+      [key, nowMs, resetAt, resetAt]
+    );
+  } else {
+    row = await db.queryOne<{ hit_count: number; reset_at: number }>(
+      `INSERT INTO rate_limit_buckets (bucket_key, hit_count, reset_at) VALUES (?, 1, ?)
+       ON CONFLICT(bucket_key) DO UPDATE SET
+         hit_count = CASE WHEN rate_limit_buckets.reset_at <= ? THEN 1 ELSE rate_limit_buckets.hit_count + 1 END,
+         reset_at = CASE WHEN rate_limit_buckets.reset_at <= ? THEN excluded.reset_at ELSE rate_limit_buckets.reset_at END
+       RETURNING hit_count, reset_at`,
+      [key, resetAt, nowMs, nowMs]
+    );
+  }
+  if (nowMs - lastDbSweepAt > 5 * 60_000) {
+    lastDbSweepAt = nowMs;
+    await db.execute('DELETE FROM rate_limit_buckets WHERE reset_at <= ?', [nowMs]).catch(() => undefined);
+  }
+  if (!row) throw new Error('rate limit store returned no row');
+  return { count: Number(row.hit_count), resetAt: Number(row.reset_at) };
+}
+
+/** Express may report a proxied client as "1.2.3.4:51234" when IIS ARR includes the port; drop it. */
+export function normalizeClientIpKey(raw: string | undefined | null): string {
+  const value = String(raw || '').trim();
+  const v4WithPort = /^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/.exec(value);
+  if (v4WithPort) return v4WithPort[1];
+  const v6WithPort = /^\[([0-9a-f:.]+)\]:\d+$/i.exec(value);
+  if (v6WithPort) return v6WithPort[1];
+  return value || 'unknown';
 }
 
 export function createScopedRateLimiter(options: RateLimiterOptions) {
@@ -64,19 +121,23 @@ export function createScopedRateLimiter(options: RateLimiterOptions) {
     const nowMs = Date.now();
     const rawKey = options.keyGenerator
       ? options.keyGenerator(req)
-      : req.ip || req.socket.remoteAddress || 'unknown';
+      : normalizeClientIpKey(req.ip || req.socket.remoteAddress);
     if (!rawKey) return next();
 
     const key = `${options.name}:${rawKey}`;
-    sweepExpired(nowMs);
 
-    let bucket = store.get(key);
-    if (!bucket || bucket.resetAt <= nowMs) {
-      bucket = { count: 0, resetAt: nowMs + options.windowMs };
-      store.set(key, bucket);
-    }
+    const hitMemory = (): RateBucket => {
+      sweepExpired(nowMs);
+      let b = store.get(key);
+      if (!b || b.resetAt <= nowMs) {
+        b = { count: 0, resetAt: nowMs + options.windowMs };
+        store.set(key, b);
+      }
+      b.count += 1;
+      return b;
+    };
 
-    bucket.count += 1;
+    const respond = (bucket: RateBucket) => {
     const remaining = Math.max(0, options.maxRequests - bucket.count);
     const resetSeconds = Math.max(1, Math.ceil((bucket.resetAt - nowMs) / 1000));
 
@@ -95,6 +156,24 @@ export function createScopedRateLimiter(options: RateLimiterOptions) {
     }
 
     return next();
+    };
+
+    if (resolveRateLimitStoreMode() === 'database') {
+      hitDatabaseBucket(key, options.windowMs, nowMs)
+        .catch((err) => {
+          if (!dbStoreWarned) {
+            dbStoreWarned = true;
+            console.warn(`[RateLimit] Shared database store unavailable, using in-memory limits: ${err?.message || err}`);
+          }
+          return hitMemory();
+        })
+        .then((bucket) => {
+          respond(bucket);
+        })
+        .catch(next);
+      return;
+    }
+    return respond(hitMemory());
   };
 }
 
@@ -132,7 +211,8 @@ export function securityHeadersMiddleware(req: Request, res: Response, next: Nex
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+  // camera=(self): the barcode scanner (CameraBarcodeScannerModal) needs the camera on this origin
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=()');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
 
   if (isProduction) {
@@ -233,6 +313,11 @@ export function registerSecurityMiddleware(app: Express): void {
   app.post('/api/auth/login', loginIpLimiter, loginAccountLimiter);
   app.post('/api/auth/local/emergency-login', loginIpLimiter, loginAccountLimiter);
   app.post('/api/auth/iis/login', loginIpLimiter);
+  // A-03: second-factor steps share the sign-in IP budget; each challenge also allows only 5 attempts
+  app.post('/api/auth/mfa/challenge/verify', loginIpLimiter);
+  app.post('/api/auth/mfa/challenge/enroll/start', loginIpLimiter);
+  app.post('/api/auth/mfa/challenge/enroll/confirm', loginIpLimiter);
+  app.post('/api/auth/password-reset/redeem', loginIpLimiter);
   app.post('/api/auth/switch-user', loginIpLimiter);
 
   const oidcFlowLimiter = createScopedRateLimiter({

@@ -570,7 +570,7 @@ test('Stage 1 Workstreams A–F End-to-End Isolated Verification Suite', async (
       });
       assert.equal(fullSnap.verified, true);
       assert.equal(fullSnap.verificationClassification, 'VERIFIED_FULL');
-      const fullDeep = verifyBackupArchiveDeep(fullSnap.filePath, fullSnap.sha256, 'asset-documents', 'FULL');
+      const fullDeep = await verifyBackupArchiveDeep(fullSnap.filePath, fullSnap.sha256, 'asset-documents', 'FULL');
       assert.equal(fullDeep.verified, true);
       assert.equal(fullDeep.verificationClassification, 'VERIFIED_FULL');
       assert.equal(fullDeep.documentCompleteness?.complete, true);
@@ -582,7 +582,7 @@ test('Stage 1 Workstreams A–F End-to-End Isolated Verification Suite', async (
       const gzData = zlib.gzipSync(hugeZeroes);
       fs.writeFileSync(bombPath, gzData);
       const bombSha = crypto.createHash('sha256').update(gzData).digest('hex');
-      const bombCheck = verifyBackupArchiveDeep(bombPath, bombSha, 'asset-documents', 'FULL');
+      const bombCheck = await verifyBackupArchiveDeep(bombPath, bombSha, 'asset-documents', 'FULL');
       assert.equal(bombCheck.verified, false, 'Malformed/deceptive gzip backup archive must be rejected');
       assert.equal(bombCheck.verificationClassification, 'FAILED');
 

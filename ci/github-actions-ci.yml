@@ -1,0 +1,42 @@
+# Move this file to .github/workflows/ci.yml (the remote tools cannot write inside .github).
+# AssetPlus Enterprise — continuous integration (audit finding A-15)
+# Runs on every pull request and on pushes to main: type-check, security regression tests,
+# dependency audit (report only) and a production build.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      INASSET_SKIP_AUTO_START: ''
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Security and core regression tests
+        run: npm test
+
+      - name: Dependency audit (production dependencies, report only)
+        run: npm audit --omit=dev --audit-level=high || true
+
+      - name: Production build
+        run: npm run build

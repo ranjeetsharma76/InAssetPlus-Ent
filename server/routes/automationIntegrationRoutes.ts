@@ -52,7 +52,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.get('/api/automation/health', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.query.company_id);
       const health = await getAutomationReliabilityHealth(db, companyId);
       res.json({
@@ -70,7 +70,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.get('/api/automation/notification-rules', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.query.company_id);
       const rules = await listNotificationRules(db, companyId);
       res.json({ rules, supported_event_types: ENTERPRISE_EVENT_TYPES });
@@ -82,7 +82,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.post('/api/automation/notification-rules', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.body?.company_id ?? req.query.company_id);
       const rule = await createNotificationRule(db, {
         companyId,
@@ -106,7 +106,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.put('/api/automation/notification-rules/:id', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.body?.company_id ?? req.query.company_id);
       const ruleId = Number(req.params.id);
       if (!Number.isInteger(ruleId) || ruleId <= 0) {
@@ -131,7 +131,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.delete('/api/automation/notification-rules/:id', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.query.company_id);
       const ruleId = Number(req.params.id);
       if (!Number.isInteger(ruleId) || ruleId <= 0) {
@@ -150,7 +150,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.get('/api/automation/notifications', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.query.company_id);
       const unreadOnly = req.query.unread_only === 'true';
       const limit = Math.min(200, Math.max(5, Number(req.query.limit) || 50));
@@ -164,7 +164,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.post('/api/automation/notifications/read-all', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.body?.company_id ?? req.query.company_id);
       const result = await markAllNotificationsRead(db, companyId, user.id);
       res.json(result);
@@ -176,7 +176,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.post('/api/automation/notifications/:id/read', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.body?.company_id ?? req.query.company_id);
       const notificationId = Number(req.params.id);
       if (!Number.isInteger(notificationId) || notificationId <= 0) {
@@ -195,7 +195,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.get('/api/automation/endpoints', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.query.company_id);
       const endpoints = await listIntegrationEndpoints(db, companyId);
       res.json({ endpoints });
@@ -207,7 +207,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.post('/api/automation/endpoints', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.body?.company_id ?? req.query.company_id);
       const endpoint = await createIntegrationEndpoint(db, {
         companyId,
@@ -236,7 +236,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.put('/api/automation/endpoints/:id', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.body?.company_id ?? req.query.company_id);
       const endpointId = Number(req.params.id);
       if (!Number.isInteger(endpointId) || endpointId <= 0) {
@@ -267,7 +267,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.delete('/api/automation/endpoints/:id', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.query.company_id);
       const endpointId = Number(req.params.id);
       if (!Number.isInteger(endpointId) || endpointId <= 0) {
@@ -283,7 +283,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.post('/api/automation/endpoints/:id/reset-circuit', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.body?.company_id ?? req.query.company_id);
       const endpointId = Number(req.params.id);
       if (!Number.isInteger(endpointId) || endpointId <= 0) {
@@ -299,7 +299,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.post('/api/automation/endpoints/:id/test', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.body?.company_id ?? req.query.company_id);
       const endpointId = Number(req.params.id);
       if (!Number.isInteger(endpointId) || endpointId <= 0) {
@@ -336,7 +336,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.get('/api/automation/outbox', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.query.company_id);
       const events = await listOutboxEvents(db, companyId, {
         status: typeof req.query.status === 'string' ? req.query.status : undefined,
@@ -352,7 +352,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.get('/api/automation/outbox/:id/attempts', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.query.company_id);
       const outboxId = Number(req.params.id);
       if (!Number.isInteger(outboxId) || outboxId <= 0) {
@@ -368,7 +368,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.post('/api/automation/outbox/dispatch', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.body?.company_id ?? req.query.company_id);
       const result = await processOutboxQueue(db, {
         companyId,
@@ -384,7 +384,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.post('/api/automation/outbox/:id/replay', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.body?.company_id ?? req.query.company_id);
       const outboxId = Number(req.params.id);
       if (!Number.isInteger(outboxId) || outboxId <= 0) {
@@ -404,7 +404,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.post('/api/automation/events/publish', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.body?.company_id ?? req.query.company_id);
       const result = await publishEnterpriseEvent(db, {
         companyId,
@@ -431,7 +431,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.get('/api/automation/jobs', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.query.company_id);
       const jobs = await listAutomationJobs(db, companyId);
       res.json({ jobs });
@@ -443,7 +443,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.get('/api/automation/jobs/runs', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.query.company_id);
       const runs = await listAutomationJobRuns(db, companyId, Number(req.query.limit) || 50);
       res.json({ runs });
@@ -455,7 +455,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.post('/api/automation/jobs', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.body?.company_id ?? req.query.company_id);
       const job = await createOrUpdateAutomationJob(db, {
         companyId,
@@ -475,7 +475,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.put('/api/automation/jobs/:id', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.body?.company_id ?? req.query.company_id);
       const jobId = Number(req.params.id);
       if (!Number.isInteger(jobId) || jobId <= 0) {
@@ -498,7 +498,7 @@ export function registerAutomationIntegrationRoutes(app: Express) {
   app.post('/api/automation/jobs/:id/run', async (req: Request, res: Response) => {
     try {
       const db = getActiveDb();
-      const user: AuthenticatedUser = (req as any).user;
+      const user: AuthenticatedUser = req.user!;
       const companyId = parseRequiredCompanyId(user, req.body?.company_id ?? req.query.company_id);
       const jobId = Number(req.params.id);
       if (!Number.isInteger(jobId) || jobId <= 0) {

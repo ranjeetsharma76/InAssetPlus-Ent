@@ -15,7 +15,7 @@ export const BudgetPrintReportModal: React.FC<BudgetPrintReportModalProps> = ({
   isOpen,
   onClose,
   forecast,
-  companyName = 'InAsset Enterprise',
+  companyName = 'AssetPlus Enterprise',
   generatedBy = 'System Administrator',
 }) => {
   const [includeCashflow, setIncludeCashflow] = useState(true);

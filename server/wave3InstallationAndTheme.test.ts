@@ -146,9 +146,12 @@ test('Migration 2026.11.009 & 2026.11.010 parity across SQLite and MSSQL + histo
   const sqliteVersions = SQLITE_MIGRATIONS.map((m) => m.version);
   const mssqlVersions = MSSQL_MIGRATIONS.map((m) => m.version);
   assert.deepEqual(sqliteVersions, mssqlVersions);
-  assert.equal(sqliteVersions[sqliteVersions.length - 1], '2026.11.010');
-  assert.equal(sqliteVersions[sqliteVersions.length - 2], '2026.11.009');
-  assert.equal(sqliteVersions[sqliteVersions.length - 3], '2026.11.008');
+  // Later migrations are appended after these; the historical order must stay intact
+  const idx010 = sqliteVersions.indexOf('2026.11.010');
+  assert.ok(idx010 >= 2, '2026.11.010 must be present');
+  assert.equal(sqliteVersions[idx010 - 1], '2026.11.009');
+  assert.equal(sqliteVersions[idx010 - 2], '2026.11.008');
+  assert.deepEqual([...sqliteVersions].sort(), sqliteVersions, 'migrations must stay in version order');
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'inasset-w3-mig-'));
   const dbPath = path.join(tmpDir, 'mig.db');

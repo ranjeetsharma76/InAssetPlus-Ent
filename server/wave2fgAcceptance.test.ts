@@ -261,7 +261,8 @@ test('1. Dev vs Production static artifact blocking, Vite dev deps & CSP isolati
     assert.ok(!prodCsp.includes('fonts.googleapis.com'), 'Prod CSP must NOT inherit dev Google Fonts exception');
     assert.ok(prodCsp.includes("frame-ancestors 'self'"), 'Prod CSP must enforce frame-ancestors');
     assert.equal(prodProbe.headers.get('x-frame-options'), 'SAMEORIGIN');
-    assert.equal(prodProbe.headers.get('cross-origin-opener-policy'), 'same-origin');
+    // same-origin-allow-popups keeps the Microsoft Entra ID sign-in popup working while isolating other windows
+    assert.equal(prodProbe.headers.get('cross-origin-opener-policy'), 'same-origin-allow-popups');
   } finally {
     await prodEnv.close();
   }

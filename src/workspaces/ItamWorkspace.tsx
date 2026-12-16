@@ -4,7 +4,7 @@
  * and ReportsView scoped cleanly to asset_domain = 'ITAM' with zero duplicate pages.
  */
 import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
-import { fetchJson } from '../lib/api.ts';
+import { fetchJson, fetchAllPages } from '../lib/api.ts';
 import {
   Asset,
   AssetCatalogItem,
@@ -138,7 +138,7 @@ export const ItamWorkspace: React.FC<ItamWorkspaceProps> = ({
       setLoadError(null);
       const q = selectedCompanyId ? `?company_id=${selectedCompanyId}` : '';
       const [hwRes, swRes, yoyRes] = await Promise.all([
-        fetchJson<ItamHardwareRecord[]>(`/api/itam/hardware${q}`),
+        fetchAllPages<ItamHardwareRecord>(`/api/itam/hardware${q}`),
         fetchJson<{ licenses: ItamSoftwareLicense[]; allocations: ItamSoftwareAllocation[] }>(
           `/api/itam/software${q}`
         ),

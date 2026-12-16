@@ -1,147 +1,103 @@
-# InAsset Enterprise Platform — Microsoft IIS Deployment Guide
+# AssetPlus Enterprise - Windows Server / IIS deployment guide
 
-This guide covers deploying the **InAsset Enterprise Asset Management Platform** to **Microsoft Windows Server running Internet Information Services (IIS)**.
+AssetPlus runs on Windows Server as two parts:
 
----
+- **IIS site `AssetPlus`** serves the web app (`dist\public`) and forwards `/api/*` to the backend
+  through URL Rewrite + Application Request Routing (ARR). It is the only part users connect to.
+- **Windows service `AssetPlus`** runs the Node.js backend (`dist\server.js`) on `127.0.0.1:3000`
+  as the virtual account `NT SERVICE\AssetPlus`, restarting automatically if it stops.
 
-## 1. System Requirements & Prerequisites
+The installer `INAssetPlus.ps1` sets all of this up. The manual steps it performs are listed at the
+end for reference and troubleshooting.
 
-On your Windows Server (2016, 2019, 2022, or Windows 10/11 Pro):
+## 1. Requirements
 
-1. **Internet Information Services (IIS)**:
-   - Enable IIS via *Server Manager > Add Roles and Features > Web Server (IIS)*.
-   - Include **Common HTTP Features** (Static Content, Default Document).
-   - Include **Performance Features** (Dynamic Content Compression, Static Content Compression).
-2. **IIS URL Rewrite Module 2.1**:
-   - Download & install: [IIS URL Rewrite Module](https://www.iis.net/downloads/microsoft/url-rewrite)
-3. **Application Request Routing (ARR) 3.0** *(Required for Option 1 Reverse Proxy)*:
-   - Download & install: [Application Request Routing](https://www.iis.net/downloads/microsoft/application-request-routing)
-   - In IIS Manager, open **Application Request Routing Cache** > click **Server Proxy Settings** > check **Enable proxy** > click **Apply**.
-4. **Node.js LTS** (v22.13.0+ x64 or v24.x LTS — unflagged built-in `node:sqlite`):
-   - Download & install: [nodejs.org](https://nodejs.org) (ensure `node` and `npm` are in the system `PATH`).
-5. **(Optional for Option 2) iisnode**:
-   - Download & install: [iisnode Releases](https://github.com/Azure/iisnode/releases) (iisnode-full-v0.2.26-x64.msi).
+- Windows Server 2016 or later (or Windows 10/11 Pro), 64-bit, with Windows PowerShell 5.1.
+- Installed automatically by `Install-Prerequisites.ps1` (run by `INAssetPlus.cmd`):
+  IIS with static content, compression and request filtering; Node.js 22 LTS (22.13 or later);
+  IIS URL Rewrite 2.1; IIS Application Request Routing 3.0.
+- For HTTPS: a certificate in `LocalMachine\My` (pass its thumbprint to the installer).
+- Internet access to nodejs.org, download.microsoft.com and the npm registry - or an offline package
+  (`package-production.ps1 -IncludeDependencies -IncludePrerequisites`).
 
----
+## 2. Build the release package (on a build PC)
 
-## 2. Publishing the Code (Package Files)
-
-Run the production build on the project:
-```bash
-npm run build
-```
-This produces:
-- `dist/public/index.html` & `dist/public/assets/` (Isolated Production React SPA served statically by IIS)
-- `dist/server.js` (Private Production Node.js backend bundle kept outside static IIS serving)
-
-Copy the following application files (and set `INASSET_DATA_DIR` outside the webroot, e.g., `C:\ProgramData\AssetPlus\data`):
-```text
-C:\inetpub\inasset\
-├── dist\
-│   ├── public\            (Static React SPA root served by IIS)
-│   └── server.js          (Private backend service entrypoint)
-├── public\                (Fallback public branding assets)
-├── package.json
-├── package-lock.json
-├── web.config             (IIS ARR reverse-proxy & security filtering)
-├── ecosystem.config.cjs   (PM2 Windows service configuration)
-└── .env                   (Optional environment configuration)
+```powershell
+.\scripts\package-production.ps1 -Zip
 ```
 
-In `C:\inetpub\inasset`, install runtime dependencies:
-```cmd
-npm install --omit=dev
-```
+The package contains the built app, `web.config`, the installers (`INAssetPlus.cmd`,
+`INAssetPlus.ps1`, `Install-Prerequisites.ps1`) and `INSTALL.txt`.
 
----
+## 3. Install
 
-## 3. Directory Security & Permissions (Crucial for SQLite)
+1. Copy the zip to the server and extract it.
+2. Right-click **INAssetPlus.cmd > Run as administrator**, or from an Administrator PowerShell:
 
-The InAsset database resides in `data/inasset.db`. IIS and Node.js require **Read & Write** NTFS permissions on the `data` and `public` folders.
-
-1. Open File Explorer to `C:\inetpub\inasset`.
-2. Right-click the **`data`** folder > **Properties** > **Security** tab > **Edit**.
-3. Click **Add**, type `IIS_IUSRS` (or `IIS AppPool\InAssetPool` if using ApplicationPoolIdentity), and click **Check Names**.
-4. Grant **Modify** and **Write** permissions.
-5. Repeat for the **`data\asset-documents`** and **`data\backups`** directories.
-
----
-
-## 4. Architecture Option 1: IIS as Reverse Proxy + PM2 / Windows Service (Recommended)
-
-In this industry-standard architecture, IIS terminates SSL, serves static assets directly from `dist/`, and reverse-proxies `/api/*` to the Node.js backend.
-
-### Step 4.1: Configure IIS Application Request Routing (ARR)
-1. Open **IIS Manager** (`inetmgr`).
-2. Click on the root **Server Node** in the Connections pane.
-3. Double-click **Application Request Routing Cache**.
-4. In the right Actions pane, click **Server Proxy Settings**.
-5. Check **Enable proxy** and set **HTTP Version** to `Pass through`. Click **Apply**.
-
-### Step 4.2: Create the IIS Website
-1. Right-click **Sites** > **Add Website...**
-   - **Site name**: `InAsset`
-   - **Physical path**: `C:\inetpub\inasset`
-   - **Binding**: Port 80 (or 443 with your SSL certificate)
-2. Ensure the site's `web.config` matches the provided root `web.config`:
-   - It routes `/api/*` to `http://127.0.0.1:3000/api/{R:1}`.
-   - It serves `/assets/*` directly from `dist/assets`.
-   - It routes all SPA client paths to `dist/index.html`.
-
-### Step 4.3: Start Node.js as a Persistent Windows Service
-Install PM2 to run the Node.js backend automatically on Windows startup:
-```cmd
-npm install -g pm2
-npm install -g pm2-windows-service
-
-cd C:\inetpub\inasset
-npx pm2 start ecosystem.config.cjs
-npx pm2 save
-```
-*(Alternatively, use [NSSM (Non-Sucking Service Manager)](https://nssm.cc) to install `node C:\inetpub\inasset\dist\server.js` as a native Windows service named `InAssetBackend`).*
-
----
-
-## 5. Architecture Option 2: Native iisnode Hosting
-
-If your enterprise policy requires hosting Node.js directly inside IIS worker processes (`w3wp.exe`):
-
-1. Rename `web.iisnode.config` to `web.config` in `C:\inetpub\inasset`.
-2. In IIS Manager:
-   - Create an Application Pool named `InAssetPool`.
-   - Set **.NET CLR Version** to `No Managed Code`.
-   - Set **Identity** to `ApplicationPoolIdentity` (or custom service account).
-3. Create the Website pointing to `C:\inetpub\inasset` using `InAssetPool`.
-4. Ensure `iisnode` is installed on the server. `iisnode` will automatically start and supervise `dist\server.js` using named pipes.
-
----
-
-## 6. Verification & Health Checks
-
-Once deployed:
-
-1. **Frontend Verification**:
-   Navigate to `http://localhost/` (or your domain/IP). The InAsset Login and Executive Dashboard should load immediately.
-2. **Backend API Health Check**:
-   Navigate to `http://localhost/api/auth/me`. It should return:
-   ```json
-   { "authenticated": false, "user": null, "availableTestUsers": [...] }
+   ```powershell
+   .\INAssetPlus.ps1 -HostName assetplus.corp.local -CertificateThumbprint <thumbprint>
    ```
-3. **Database Check**:
-   Confirm `C:\inetpub\inasset\data\inasset.db` is created and populated.
-4. **Physical Verification Module**:
-   Navigate to *Asset Lifecycle > Physical Verification* to verify the campaigns and policy engine.
-5. **Backup & Restore**:
-   Navigate to *Administration > Backup & Restore* and take an on-demand snapshot to verify write access.
 
----
+   Useful options: `-InstallPath`, `-DataDir`, `-KeystoreDir`, `-LogDir`, `-HttpPort`, `-HttpsPort`,
+   `-BackendPort`, `-Edition STANDARD|MIDMARKET|ENTERPRISE`, `-StopDefaultWebSite`.
+3. A new installation prints a **setup token** (valid 60 minutes). Open the site, enter the token and
+   complete the setup wizard. Download the **Protected Key Backup** and store it off the server.
+4. Run `.\INAssetPlus.ps1 -Action CompleteSetup` to remove the token and leave new-install mode.
 
-## 7. Troubleshooting
+## 4. Upgrade and rollback
 
-| Symptom | Root Cause | Resolution |
-| :--- | :--- | :--- |
-| **HTTP 500.19** | Missing URL Rewrite module or malformed `web.config` | Install Microsoft URL Rewrite Module 2.1 and restart IIS (`iisreset`). |
-| **HTTP 502.3 Bad Gateway** on `/api/*` | Backend Node.js process is not running on port 3000 | Verify PM2 or Windows service status: `pm2 status`. Check `node dist/server.js` logs. |
-| **HTTP 404** on page refresh | Missing SPA URL Rewrite rule | Verify `SPAFallback` rule is active in `web.config` and points to `dist/index.html`. |
-| **SQLITE_CANTOPEN** / Read-only error | Insufficient NTFS permissions on `data` directory | Grant **Modify** and **Write** permissions to `IIS_IUSRS` on `C:\inetpub\inasset\data`. |
-| **Upload failure for large files** | IIS request length limit exceeded | Increase `maxAllowedContentLength` in `web.config` `<security><requestFiltering>`. |
+Run the installer from the new package. It stops the service, keeps the previous version in
+`C:\inetpub\assetplus.previous`, copies the SQLite database to `data\backups\pre-upgrade-*`, installs
+the new version and starts it. Data, keys and settings (`.env`) are kept.
+
+- Back up the database in SQL Server first if you use SQL Server.
+- If the new version misbehaves: `.\INAssetPlus.ps1 -Action Rollback`. If the new version already
+  changed the database, also copy the `pre-upgrade-*` files back while the service is stopped.
+
+## 5. Locations and permissions
+
+| What | Default | Who can access |
+|---|---|---|
+| Application | `C:\inetpub\assetplus` | Administrators, SYSTEM; read for the service and IIS |
+| Settings | `C:\inetpub\assetplus\.env` | Administrators, SYSTEM; read for the service (blocked from the web) |
+| Data (database, documents, backups) | `C:\ProgramData\AssetPlus\data` | Administrators, SYSTEM, the service |
+| Key store | `C:\ProgramData\AssetPlus\keystore` | Administrators, SYSTEM, the service |
+| Logs | `C:\ProgramData\AssetPlus\logs` | Administrators, SYSTEM, the service |
+
+Back up the **data folder and the key store together**: backups and protected settings cannot be
+read without the keys.
+
+## 6. Operating
+
+| Task | Command (Administrator PowerShell in `C:\inetpub\assetplus`) |
+|---|---|
+| Status, health and recent log | `.\INAssetPlus.ps1 -Action Status` |
+| Restart | `Restart-Service AssetPlus` |
+| Change a setting | edit `.env`, then `Restart-Service AssetPlus` |
+| Nobody can sign in | `.\INAssetPlus.ps1 -Action Recover -User <name> [-ResetMfa]` |
+| New setup token | `.\INAssetPlus.ps1 -Action NewSetupToken` |
+| Uninstall (keeps data and keys) | `.\INAssetPlus.ps1 -Action Uninstall` |
+
+Run more than one backend instance only with `ASSETPLUS_RATE_LIMIT_STORE=database` in `.env`.
+
+## 7. What the installer configures (reference)
+
+- **ARR:** proxy enabled, host header preserved, client IP forwarded without the port
+  (`includePortInXForwardedFor=false`), 10-minute proxy timeout for backups and restores.
+- **URL Rewrite:** server variable `HTTP_X_FORWARDED_PROTO` allowed (used by `web.config`).
+- **App pool `AssetPlusPool`:** no managed code, ApplicationPoolIdentity, always running.
+- **Site `AssetPlus`:** physical path = install folder; HTTP binding and optional HTTPS binding.
+- **Firewall:** inbound rule for the web port(s) on Domain/Private profiles; the backend port is not
+  opened and the backend only listens on 127.0.0.1.
+- **Service:** delayed automatic start, recovery = restart after 5 s, 15 s, then every 60 s.
+- **web.config:** serves `dist\public`, proxies `/api/*` to the backend, adds security headers and
+  returns 404 for server code, data, scripts, settings and installer files.
+
+## 8. Troubleshooting
+
+- **Installer stopped:** the message names the step; the full transcript is in the logs folder
+  (`installer-install-*.log`).
+- **HTTP 502 from IIS:** the service is not running - `.\INAssetPlus.ps1 -Action Status` and the latest
+  `assetplus-*.log` in the logs folder.
+- **HTTP 503 from `/api`:** setup not finished, or the database is unreachable (see the service log).
+- **Port 80 already used:** pass `-HostName`, another `-HttpPort`, or `-StopDefaultWebSite`.

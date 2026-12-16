@@ -86,7 +86,8 @@ test('IIS Setup Wizard live header probe verifies IIS headers safely and flags d
   process.env.INDOZUKI_ALLOW_DISPOSABLE_DEV_INSTALL = 'true';
   process.env.INASSET_DATA_DIR = tmpDir;
 
-  const vaultKeystoreDir = path.join(tmpDir, 'ks');
+  // Key custody must live outside the data directory (protectors.resolvePersistentKeystoreDir)
+  const vaultKeystoreDir = `${tmpDir}-ks`;
   fs.mkdirSync(vaultKeystoreDir, { recursive: true });
 
   await shutdownDatabaseProviders();

@@ -77,7 +77,7 @@ function handleMigrationRouteError(res: Response, err: unknown, fallbackMessage:
 }
 
 function assertGlobalAdmin(req: Request, res: Response): AuthenticatedUser | null {
-  const user = (req as any).user as AuthenticatedUser | null;
+  const user = req.user ?? null;
   if (!user) {
     res.status(401).json({ error: 'Authentication required.' });
     return null;

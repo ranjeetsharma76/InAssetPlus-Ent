@@ -340,10 +340,31 @@ export function resolveConfinedPath(baseDir: string, candidatePath: string, labe
 }
 
 export function calculateFileSha256Raw(filePath: string): string {
+  // A-08: hash in 1 MB chunks so large archives are never loaded into memory in one piece
   const hash = crypto.createHash('sha256');
-  const buf = fs.readFileSync(filePath);
-  hash.update(buf);
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const chunk = Buffer.allocUnsafe(1024 * 1024);
+    let bytesRead = 0;
+    do {
+      bytesRead = fs.readSync(fd, chunk, 0, chunk.length, null);
+      if (bytesRead > 0) hash.update(chunk.subarray(0, bytesRead));
+    } while (bytesRead > 0);
+  } finally {
+    fs.closeSync(fd);
+  }
   return hash.digest('hex');
+}
+
+/** A-08: streaming, non-blocking SHA-256 for request handlers (backup download and listing checks). */
+export function calculateFileSha256Async(filePath: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fs.createReadStream(filePath, { highWaterMark: 1024 * 1024 });
+    stream.on('data', (data) => hash.update(data));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(hash.digest('hex')));
+  });
 }
 
 function timingSafeHexMatch(actualHex: string, expectedHex: string): boolean {
@@ -405,36 +426,59 @@ function parseTarVerboseDeclaredSizeBytes(verboseLine: string): number {
   return Number.isFinite(size) && size >= 0 ? size : 0;
 }
 
-function validateGzipStreamBounded(archivePath: string, maxUncompressedBytes: number): void {
-  // Enforce a hard native zlib maxOutputLength ceiling BEFORE invoking tar so decompression bombs
-  // or deceptive gzip streams are aborted deterministically without writing unbounded bytes to disk.
+async function validateGzipStreamBounded(archivePath: string, maxUncompressedBytes: number): Promise<void> {
+  // Enforce a hard decompressed-size ceiling BEFORE invoking tar so decompression bombs or deceptive
+  // gzip streams are aborted deterministically. Audit A-08: streamed, so the archive is never held in
+  // memory and the event loop keeps serving other users while large backups are checked.
   const tarOverheadSlack = 16 * 1024 * 1024;
   const hardOutputCeiling = maxUncompressedBytes + tarOverheadSlack;
-  const compressedBuf = fs.readFileSync(archivePath);
-  try {
-    const inflated = zlib.gunzipSync(compressedBuf, { maxOutputLength: hardOutputCeiling });
-    if (inflated.byteLength > hardOutputCeiling) {
-      throw new HttpError(
-        400,
-        `Unsafe backup archive rejected: decompressed gzip stream exceeds maximum limit (${Math.round(maxUncompressedBytes / (1024 * 1024))} MB; possible decompression bomb).`
-      );
-    }
-  } catch (err: any) {
-    if (err instanceof HttpError) throw err;
-    if (err?.code === 'ERR_BUFFER_TOO_LARGE' || /maxOutputLength/i.test(String(err?.message || ''))) {
-      throw new HttpError(
-        400,
-        `Unsafe backup archive rejected: decompressed gzip stream exceeds maximum extraction limit (${Math.round(maxUncompressedBytes / (1024 * 1024))} MB; possible decompression bomb).`
-      );
-    }
-    throw new HttpError(
+  const tooLarge = () =>
+    new HttpError(
       400,
-      `Backup archive is corrupted or not a valid gzip stream: ${err?.message || 'gunzip validation failed'}`
+      `Unsafe backup archive rejected: decompressed gzip stream exceeds maximum extraction limit (${Math.round(maxUncompressedBytes / (1024 * 1024))} MB; possible decompression bomb).`
     );
-  }
+  await new Promise<void>((resolve, reject) => {
+    let inflatedBytes = 0;
+    let settled = false;
+    const source = fs.createReadStream(archivePath);
+    const gunzip = zlib.createGunzip();
+    const finish = (err?: unknown) => {
+      if (settled) return;
+      settled = true;
+      source.destroy();
+      gunzip.destroy();
+      if (!err) return resolve();
+      if (err instanceof HttpError) return reject(err);
+      reject(
+        new HttpError(
+          400,
+          `Backup archive is corrupted or not a valid gzip stream: ${(err as any)?.message || 'gunzip validation failed'}`
+        )
+      );
+    };
+    gunzip.on('data', (chunk: Buffer) => {
+      inflatedBytes += chunk.length;
+      if (inflatedBytes > hardOutputCeiling) finish(tooLarge());
+    });
+    gunzip.on('end', () => finish());
+    gunzip.on('error', finish);
+    source.on('error', finish);
+    source.pipe(gunzip);
+  });
 }
 
-function inspectAndExtractTarGzSafely(archivePath: string, extractDir: string): void {
+function runTar(args: string[], opts: { capture?: boolean } = {}): Promise<string> {
+  return new Promise((resolve, reject) => {
+    child_process.execFile(
+      'tar',
+      args,
+      { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, windowsHide: true },
+      (err, stdout) => (err ? reject(err) : resolve(opts.capture ? String(stdout) : ''))
+    );
+  });
+}
+
+async function inspectAndExtractTarGzSafely(archivePath: string, extractDir: string): Promise<void> {
   const resolvedExtract = path.resolve(extractDir);
   const maxCompressedBytes = getMaxBackupUploadBytes();
   const maxUncompressedBytes = getMaxBackupUncompressedBytes();
@@ -447,21 +491,13 @@ function inspectAndExtractTarGzSafely(archivePath: string, extractDir: string): 
     );
   }
 
-  validateGzipStreamBounded(archivePath, maxUncompressedBytes);
+  await validateGzipStreamBounded(archivePath, maxUncompressedBytes);
 
   let verboseListing = '';
   let plainListing = '';
   try {
-    verboseListing = child_process.execFileSync('tar', ['-tzvf', archivePath], {
-      encoding: 'utf8',
-      maxBuffer: 16 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    plainListing = child_process.execFileSync('tar', ['-tzf', archivePath], {
-      encoding: 'utf8',
-      maxBuffer: 16 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    verboseListing = await runTar(['-tzvf', archivePath], { capture: true });
+    plainListing = await runTar(['-tzf', archivePath], { capture: true });
   } catch (err: any) {
     throw new HttpError(
       400,
@@ -528,9 +564,7 @@ function inspectAndExtractTarGzSafely(archivePath: string, extractDir: string): 
   }
 
   try {
-    child_process.execFileSync('tar', ['-xzf', archivePath, '-C', resolvedExtract], {
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    await runTar(['-xzf', archivePath, '-C', resolvedExtract]);
   } catch (err: any) {
     throw new HttpError(400, `Failed to extract backup archive into staging directory: ${err?.message || 'extract error'}`);
   }
@@ -574,7 +608,7 @@ interface StagedBackupPayload {
   manifest?: Record<string, any> | null;
 }
 
-function stageBackupPayload(backupFilePath: string, docsDirName: string): StagedBackupPayload {
+async function stageBackupPayload(backupFilePath: string, docsDirName: string): Promise<StagedBackupPayload> {
   const format = detectBackupFormat(backupFilePath);
   if (format === 'unknown') {
     throw new HttpError(
@@ -599,7 +633,7 @@ function stageBackupPayload(backupFilePath: string, docsDirName: string): Staged
 
     const extractDir = path.join(stageRootDir, 'extracted');
     fs.mkdirSync(extractDir, { recursive: true, mode: 0o700 });
-    inspectAndExtractTarGzSafely(backupFilePath, extractDir);
+    await inspectAndExtractTarGzSafely(backupFilePath, extractDir);
 
     const topLevelEntries = fs.readdirSync(extractDir, { withFileTypes: true });
     const dbCandidates = topLevelEntries
@@ -653,7 +687,7 @@ function stageBackupPayload(backupFilePath: string, docsDirName: string): Staged
         }
       }
       if (typeof parsedManifest.db_sha256 === 'string' && parsedManifest.db_sha256.trim()) {
-        const embeddedDbSha256 = calculateFileSha256Raw(stagedDbPath);
+        const embeddedDbSha256 = await calculateFileSha256Async(stagedDbPath);
         if (!timingSafeHexMatch(embeddedDbSha256, parsedManifest.db_sha256)) {
           throw new HttpError(
             400,
@@ -694,7 +728,7 @@ function stageBackupPayload(backupFilePath: string, docsDirName: string): Staged
               `Backup archive attachment manifest mismatch: declared file "${cleanRel}" is missing from archive.`
             );
           }
-          const actualDocSha = calculateFileSha256Raw(docFilePath);
+          const actualDocSha = await calculateFileSha256Async(docFilePath);
           if (!timingSafeHexMatch(actualDocSha, expectedDocSha)) {
             throw new HttpError(
               400,
@@ -711,7 +745,7 @@ function stageBackupPayload(backupFilePath: string, docsDirName: string): Staged
             'Backup archive manifest declares audit_checkpoint_sha256 but audit-ledger-checkpoints.json is absent.'
           );
         }
-        const actualCpSha = calculateFileSha256Raw(candidateCp);
+        const actualCpSha = await calculateFileSha256Async(candidateCp);
         if (!timingSafeHexMatch(actualCpSha, parsedManifest.audit_checkpoint_sha256)) {
           throw new HttpError(
             400,
@@ -1066,19 +1100,19 @@ async function applyDatabaseFromSnapshotTransactionally(params: {
   });
 }
 
-function copyDirectoryRecursive(srcDir: string, destDir: string): void {
-  fs.mkdirSync(destDir, { recursive: true });
-  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+async function copyDirectoryRecursive(srcDir: string, destDir: string): Promise<void> {
+  await fs.promises.mkdir(destDir, { recursive: true });
+  for (const entry of await fs.promises.readdir(srcDir, { withFileTypes: true })) {
     const srcPath = path.join(srcDir, entry.name);
     const destPath = path.join(destDir, entry.name);
-    const stat = fs.lstatSync(srcPath);
+    const stat = await fs.promises.lstat(srcPath);
     if (stat.isSymbolicLink()) {
       throw new Error(`Refusing to copy symlink during document restore: ${entry.name}`);
     }
     if (stat.isDirectory()) {
-      copyDirectoryRecursive(srcPath, destPath);
+      await copyDirectoryRecursive(srcPath, destPath);
     } else if (stat.isFile()) {
-      fs.copyFileSync(srcPath, destPath);
+      await fs.promises.copyFile(srcPath, destPath);
     }
   }
 }
@@ -1206,7 +1240,7 @@ export async function executeSafePointInTimeRestore(
     throw new HttpError(404, 'Target backup archive not found on disk.');
   }
 
-  const actualSha256 = calculateFileSha256Raw(safeBackupPath);
+  const actualSha256 = await calculateFileSha256Async(safeBackupPath);
   if (!timingSafeHexMatch(actualSha256, backupRecord.sha256_hash)) {
     throw new RestoreFailureError(
       400,
@@ -1217,7 +1251,7 @@ export async function executeSafePointInTimeRestore(
 
   // 2. Stage and pre-validate archive + SQLite snapshot BEFORE acquiring maintenance lockout or modifying live DB
   const docsDirName = path.basename(path.resolve(docsDir));
-  const stagedPayload = stageBackupPayload(safeBackupPath, docsDirName);
+  const stagedPayload = await stageBackupPayload(safeBackupPath, docsDirName);
   let stagedDb: DatabaseSync | null = null;
 
   const markerDataDir = path.dirname(path.resolve(backupsDir));
@@ -1297,7 +1331,7 @@ export async function executeSafePointInTimeRestore(
     }
 
     const safetyStats = fs.statSync(safetyFilePath);
-    const safetyHash = calculateFileSha256Raw(safetyFilePath);
+    const safetyHash = await calculateFileSha256Async(safetyFilePath);
 
     const actorRowBeforeRestore =
       Number.isInteger(actorUserId) && actorUserId > 0
@@ -1386,7 +1420,7 @@ export async function executeSafePointInTimeRestore(
         docsParent,
         `.inasset-docs-staged-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`
       );
-      copyDirectoryRecursive(stagedPayload.stagedDocsDir, stagingCopyNextToDocs);
+      await copyDirectoryRecursive(stagedPayload.stagedDocsDir, stagingCopyNextToDocs);
       stagedDocsTempDir = stagingCopyNextToDocs;
 
       const hasExistingDocsDir = fs.existsSync(resolvedDocsDir);
@@ -1800,7 +1834,7 @@ export async function verifyAttachmentConsistency(
     }
 
     const stats = fs.statSync(candidatePath);
-    const actualSha = calculateFileSha256Raw(candidatePath);
+    const actualSha = await calculateFileSha256Async(candidatePath);
     if (expectedSha && !timingSafeHexMatch(actualSha, expectedSha)) {
       corruptedCount++;
       issues.push({
@@ -1879,12 +1913,12 @@ function countFilesRecursive(dirPath: string): number {
  * checks file SHA-256, safe archive entry paths, manifest v2 db_sha256, SQLite header, PRAGMA integrity_check,
  * and PRAGMA foreign_key_check.
  */
-export function verifyBackupArchiveDeep(
+export async function verifyBackupArchiveDeep(
   safeBackupPath: string,
   expectedSha256: string,
   docsDirName = 'asset-documents',
   expectedScope?: string
-): DeepBackupVerificationResult {
+): Promise<DeepBackupVerificationResult> {
   const checkedAt = new Date().toISOString();
   if (!fs.existsSync(safeBackupPath)) {
     return {
@@ -1906,7 +1940,7 @@ export function verifyBackupArchiveDeep(
   }
 
   const stats = fs.statSync(safeBackupPath);
-  const actualHash = calculateFileSha256Raw(safeBackupPath);
+  const actualHash = await calculateFileSha256Async(safeBackupPath);
   const fileSha256Match = timingSafeHexMatch(actualHash, expectedSha256);
   if (!fileSha256Match) {
     return {
@@ -1927,9 +1961,9 @@ export function verifyBackupArchiveDeep(
     };
   }
 
-  let stagedPayload: ReturnType<typeof stageBackupPayload> | null = null;
+  let stagedPayload: Awaited<ReturnType<typeof stageBackupPayload>> | null = null;
   try {
-    stagedPayload = stageBackupPayload(safeBackupPath, docsDirName);
+    stagedPayload = await stageBackupPayload(safeBackupPath, docsDirName);
     let documentCompleteness: DeepBackupVerificationResult['documentCompleteness'] | undefined;
     const stagedDb = new DatabaseSync(stagedPayload.stagedDbPath, { readOnly: true });
     try {
@@ -2158,7 +2192,7 @@ export async function recoverInterruptedRestore(
   const resolvedDocsDir = path.resolve(marker.docsDir || docsDir);
   const docsParent = path.dirname(resolvedDocsDir);
   restoreInProgress = true;
-  let stagedPayload: ReturnType<typeof stageBackupPayload> | null = null;
+  let stagedPayload: Awaited<ReturnType<typeof stageBackupPayload>> | null = null;
   let pendingCleanupDirs: string[] = [];
 
   const persistRecoveryMarker = (patch: Partial<InterruptedRestoreMarker>): InterruptedRestoreMarker => {
@@ -2293,7 +2327,7 @@ export async function recoverInterruptedRestore(
         );
       }
 
-      stagedPayload = stageBackupPayload(safeBackupPath, path.basename(resolvedDocsDir));
+      stagedPayload = await stageBackupPayload(safeBackupPath, path.basename(resolvedDocsDir));
       if (stagedPayload.stagedDocsDir) {
         shouldEnforceAttachmentConsistency = true;
       }
@@ -2334,7 +2368,7 @@ export async function recoverInterruptedRestore(
           docsParent,
           `.inasset-docs-recover-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`
         );
-        copyDirectoryRecursive(stagedPayload.stagedDocsDir, stagedCopy);
+        await copyDirectoryRecursive(stagedPayload.stagedDocsDir, stagedCopy);
 
         // Preserve original pre-restore docsBackupSwapDir if it already exists; otherwise persist a new rollback dir BEFORE renaming live docs!
         let preservedRollbackDir =
@@ -2863,7 +2897,7 @@ export async function inspectAndPreviewBackupArchive(params: {
   const latestSupportedSchemaVersion =
     SQLITE_MIGRATIONS[SQLITE_MIGRATIONS.length - 1]?.version || '2026.12.006';
   const stat = fs.statSync(params.archivePath);
-  const actualSha256 = calculateFileSha256Raw(params.archivePath);
+  const actualSha256 = await calculateFileSha256Async(params.archivePath);
 
   if (params.expectedSha256 && !timingSafeHexMatch(actualSha256, params.expectedSha256)) {
     throw new HttpError(
@@ -2872,7 +2906,7 @@ export async function inspectAndPreviewBackupArchive(params: {
     );
   }
 
-  const staged = stageBackupPayload(params.archivePath, params.docsDirName);
+  const staged = await stageBackupPayload(params.archivePath, params.docsDirName);
   const warnings: string[] = [];
   const blockingErrors: string[] = [];
 
@@ -3067,7 +3101,7 @@ export async function inspectAndPreviewBackupArchive(params: {
               continue;
             }
             if (doc.sha256_hash) {
-              const actualDocHash = calculateFileSha256Raw(candidate);
+              const actualDocHash = await calculateFileSha256Async(candidate);
               if (!timingSafeHexMatch(actualDocHash, String(doc.sha256_hash))) {
                 mismatchedStagedDocs++;
               }
@@ -3223,24 +3257,24 @@ export function promoteStagedUploadToBackupsDir(params: {
   };
 }
 
-function collectRelativeFileChecksums(rootDir: string): Record<string, string> {
+async function collectRelativeFileChecksums(rootDir: string): Promise<Record<string, string>> {
   const checksums: Record<string, string> = {};
   const resolvedRoot = path.resolve(rootDir);
   if (!fs.existsSync(resolvedRoot)) return checksums;
-  const walk = (dir: string) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+  const walk = async (dir: string): Promise<void> => {
+    for (const entry of await fs.promises.readdir(dir, { withFileTypes: true })) {
       const fullPath = path.join(dir, entry.name);
-      const lstat = fs.lstatSync(fullPath);
+      const lstat = await fs.promises.lstat(fullPath);
       if (lstat.isSymbolicLink()) continue;
       if (lstat.isDirectory()) {
-        walk(fullPath);
+        await walk(fullPath);
       } else if (lstat.isFile()) {
         const rel = path.relative(resolvedRoot, fullPath).replace(/\\/g, '/');
-        checksums[rel] = calculateFileSha256Raw(fullPath);
+        checksums[rel] = await calculateFileSha256Async(fullPath);
       }
     }
   };
-  walk(resolvedRoot);
+  await walk(resolvedRoot);
   return checksums;
 }
 
@@ -3296,7 +3330,7 @@ export async function createVerifiedBackupSnapshot(params: {
 
   await activeDb.execute(`VACUUM INTO '${escapeSqlitePathLiteral(tempDbPath)}';`);
 
-  const dbSha256 = calculateFileSha256Raw(tempDbPath);
+  const dbSha256 = await calculateFileSha256Async(tempDbPath);
   const latestMigrationRow = await activeDb
     .queryOne<{ version?: string }>('SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1')
     .catch(() => null);
@@ -3356,7 +3390,7 @@ export async function createVerifiedBackupSnapshot(params: {
     finalFilePath = resolveConfinedPath(resolvedBackupsDir, path.join(resolvedBackupsDir, finalFilename), 'backup archive');
     await preserveExistingIfPresent(finalFilePath, finalFilename);
 
-    const docChecksums = collectRelativeFileChecksums(docsDir);
+    const docChecksums = await collectRelativeFileChecksums(docsDir);
     const manifestName = `manifest_${baseLabel}_${uniqueSuffix}.json`;
     const manifestPath = resolveConfinedPath(resolvedBackupsDir, path.join(resolvedBackupsDir, manifestName), 'backup manifest');
 
@@ -3371,7 +3405,7 @@ export async function createVerifiedBackupSnapshot(params: {
         'audit checkpoint snapshot'
       );
       fs.copyFileSync(auditCheckpointSrc, bundledCheckpointTmpPath);
-      auditCheckpointSha256 = calculateFileSha256Raw(bundledCheckpointTmpPath);
+      auditCheckpointSha256 = await calculateFileSha256Async(bundledCheckpointTmpPath);
     }
 
     const manifest: Record<string, any> = {
@@ -3413,7 +3447,7 @@ export async function createVerifiedBackupSnapshot(params: {
     tarArgs.push('-C', path.dirname(path.resolve(docsDir)), path.basename(path.resolve(docsDir)));
 
     try {
-      child_process.execFileSync('tar', tarArgs, { stdio: 'ignore' });
+      await runTar(tarArgs);
       actualIncludesDocs = true;
     } catch (tarErr: any) {
       // NEVER silently downgrade a FULL backup to a DB-only snapshot!
@@ -3441,10 +3475,10 @@ export async function createVerifiedBackupSnapshot(params: {
   }
 
   const stats = fs.statSync(finalFilePath);
-  const sha256 = calculateFileSha256Raw(finalFilePath);
+  const sha256 = await calculateFileSha256Async(finalFilePath);
 
   // Automatic deep verification immediately after creation (enforces VERIFIED_FULL when FULL was requested)
-  const deepCheck = verifyBackupArchiveDeep(
+  const deepCheck = await verifyBackupArchiveDeep(
     finalFilePath,
     sha256,
     path.basename(path.resolve(docsDir)),

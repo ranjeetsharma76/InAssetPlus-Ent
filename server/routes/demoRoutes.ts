@@ -177,7 +177,7 @@ export function registerDemoRoutes(app: Express) {
     try {
       const demoProfileActive = isDemonstrationProvisionedProfile();
       assertDemoGeneratorAuthorized(demoProfileActive);
-      const user = (req as any).user as AuthenticatedUser;
+      const user = req.user!;
       const activeDb = getActiveDb();
       const result = await generateEnterpriseDemoData(activeDb, {
         actorUserId: user.id,
@@ -211,7 +211,7 @@ export function registerDemoRoutes(app: Express) {
   app.post('/api/admin/demo/reset-password', requirePermission('platform.demo.manage'), async (req: Request, res: Response) => {
     try {
       assertDemoGeneratorAuthorized(isDemonstrationProvisionedProfile());
-      const actor = (req as any).user as AuthenticatedUser;
+      const actor = req.user!;
       const { username, new_password } = req.body || {};
       const targetUsername = String(username || '').trim().toLowerCase();
       if (!targetUsername.startsWith('demo.')) {

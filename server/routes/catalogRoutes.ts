@@ -25,7 +25,7 @@ export function registerCatalogRoutes(app: Express) {
   // List standard catalog items with live stock counts
   app.get('/api/catalog', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const { company_id, category_id, search, asset_domain } = req.query;
       const scopedCompanyId = resolveTenantCompanyId(currentUser, company_id, false);
       const activeDb = getActiveDb();
@@ -116,7 +116,7 @@ export function registerCatalogRoutes(app: Express) {
   });
 
   async function getCatalogExportData(req: Request) {
-    const currentUser: AuthenticatedUser = (req as any).user;
+    const currentUser: AuthenticatedUser = req.user!;
     const { company_id, category_id, search, asset_domain } = req.query;
     const scopedCompanyId = resolveTenantCompanyId(currentUser, company_id, false);
     const activeDb = getActiveDb();
@@ -255,7 +255,7 @@ export function registerCatalogRoutes(app: Express) {
   // Create standard catalog item
   app.post('/api/catalog', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
 
       const {
         company_id,
@@ -343,12 +343,12 @@ export function registerCatalogRoutes(app: Express) {
   app.put('/api/catalog/:id', async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
 
       const activeDb = getActiveDb();
       const existing = await activeDb.queryOne<any>('SELECT * FROM asset_catalog_items WHERE id = ?', [id]);
       if (!existing) return res.status(404).json({ error: 'Catalog item not found' });
-      assertTenantAccess(currentUser, existing.company_id, 'catalog item');
+      assertTenantAccess(currentUser, existing.company_id, 'catalog item', { siteId: existing.site_id });
       assertPermissionInScope(currentUser, 'catalog.update', {
         companyId: Number(existing.company_id),
         requiresCompanyWide: true,
@@ -409,7 +409,7 @@ export function registerCatalogRoutes(app: Express) {
   app.delete('/api/catalog/:id', async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
 
       const activeDb = getActiveDb();
       const existing = await activeDb.queryOne<{ company_id: number }>(

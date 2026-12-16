@@ -440,8 +440,8 @@ export default function App() {
             if (err instanceof ApiRequestError && (err.isNetworkError || err.isTimeout || err.status >= 500)) {
               setStartupError(
                 err.isTimeout
-                  ? 'Connection to the InAsset server timed out while verifying your session.'
-                  : 'Unable to reach the InAsset server. Please wait a moment and retry.'
+                  ? 'Connection to the AssetPlus server timed out while verifying your session.'
+                  : 'Unable to reach the AssetPlus server. Please wait a moment and retry.'
               );
               return;
             }
@@ -987,7 +987,7 @@ export default function App() {
       authBranding?.logo_url ||
       companies.find((c) => c.logo_url)?.logo_url ||
       companies[0]?.logo_url ||
-      '/inteva-logo.png';
+      '/assetplus-logo-light.png';
     return (
       <LoginView
         onLoginSuccess={handleLoginSuccess}

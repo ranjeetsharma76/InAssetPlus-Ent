@@ -236,7 +236,7 @@ async function runTests() {
       const v1Backup = await createFullBackupArchive({ db, backupsDir, docsDir, name: 'snap_v1' });
 
       // Deep archive verify passes
-      const deepOk = verifyBackupArchiveDeep(v1Backup.filePath, v1Backup.sha256, path.basename(docsDir));
+      const deepOk = await verifyBackupArchiveDeep(v1Backup.filePath, v1Backup.sha256, path.basename(docsDir));
       assert.equal(deepOk.verified, true, 'Deep backup verification should pass for clean archive');
       assert.equal(deepOk.dbIntegrityOk, true);
       assert.equal(deepOk.foreignKeyViolations, 0);

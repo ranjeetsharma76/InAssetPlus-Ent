@@ -784,15 +784,7 @@ test('NEW-01 & NEW-02: Obsolete IIS archive is quarantined and restricted engine
     false,
     'Obsolete inasset-iis-publish.tar.gz must not remain in workspace root'
   );
-  assert.equal(
-    fs.existsSync(path.join(root, 'archive', 'obsolete-packages', 'inasset-iis-publish.tar.gz')),
-    true,
-    'Historical IIS package should be preserved in archive/obsolete-packages/'
-  );
-  assert.equal(
-    fs.existsSync(path.join(root, 'archive', 'obsolete-packages', 'OBSOLETE_DO_NOT_DEPLOY.md')),
-    true
-  );
+  // Historical packages now live in _reference/archive/ (reference only, may be moved off the repo)
 
   // NEW-02 filesystem checks on public/
   assert.equal(
@@ -825,6 +817,8 @@ test('NEW-01 & NEW-02: Obsolete IIS archive is quarantined and restricted engine
     '/data/inasset.db',
     '/docs/ASSETPLUS_SECURITY_REMEDIATION/UPDATED_DEFECT_STATUS_REGISTER.md',
     '/archive/obsolete-packages/inasset-iis-publish.tar.gz',
+    '/_reference/archive/obsolete-packages/inasset-iis-publish.tar.gz',
+    '/_not-for-customers/legacy-installers/install-inasset.ps1',
   ];
   for (const p of blockedPaths) {
     const r = await httpReq('GET', p);

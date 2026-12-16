@@ -6,6 +6,8 @@ export interface HubAppDefinition {
   shortName: string;
   tagline: string;
   description: string;
+  /** One-line summary shown on the Hub app card (full description is the tooltip). */
+  summary: string;
   defaultTab: string;
   accentBg: string;
   accentText: string;
@@ -23,6 +25,7 @@ export const HUB_APPS: HubAppDefinition[] = [
     tagline: 'Unified Asset Operations, Procurement, Contracts & Verification',
     description:
       'Authoritative enterprise asset register across General, ITAM, and EAM assets: custody, procurement, contracts & AMCs, physical verification, CAPEX planning, and reporting.',
+    summary: 'Register, custody, procurement, contracts and verification for every asset.',
     defaultTab: 'assets',
     accentBg: 'bg-indigo-50 dark:bg-indigo-950/50',
     accentText: 'text-indigo-600 dark:text-indigo-400',
@@ -46,6 +49,7 @@ export const HUB_APPS: HubAppDefinition[] = [
     tagline: 'Hardware (HAM), Software (SAM) & CMDB Operations',
     description:
       'Manage IT hardware endpoints, OS/firmware telemetry, software license entitlements, seat utilization, reclamation, discovery drift, CMDB relationships, and IT contracts.',
+    summary: 'IT hardware, software licences, discovery and CMDB in one place.',
     defaultTab: 'itam-overview',
     accentBg: 'bg-blue-50 dark:bg-blue-950/50',
     accentText: 'text-blue-600 dark:text-blue-400',
@@ -68,6 +72,7 @@ export const HUB_APPS: HubAppDefinition[] = [
     tagline: 'Facilities, Plant Machinery, Preventive Maintenance & MRO',
     description:
       'Manage physical facilities and equipment hierarchies, preventive maintenance & calibration schedules, work orders, reliability metrics, meter logs, and MRO spare parts.',
+    summary: 'Facilities and equipment, preventive maintenance, work orders and spares.',
     defaultTab: 'eam-overview',
     accentBg: 'bg-amber-50 dark:bg-amber-950/50',
     accentText: 'text-amber-600 dark:text-amber-400',
@@ -90,6 +95,7 @@ export const HUB_APPS: HubAppDefinition[] = [
     tagline: 'Multi-Book Depreciation, Income Tax & Financial Close',
     description:
       'Dedicated fixed-asset financial workspace for multi-book SLM/WDV depreciation schedules, Income Tax Sec 32 blocks, Maker-Checker year close, reconciliation, and disposal P&L.',
+    summary: 'Multi-book depreciation, income-tax blocks, year close and disposal P&L.',
     defaultTab: 'fin-overview',
     accentBg: 'bg-emerald-50 dark:bg-emerald-950/50',
     accentText: 'text-emerald-600 dark:text-emerald-400',
@@ -112,6 +118,7 @@ export const HUB_APPS: HubAppDefinition[] = [
     tagline: 'Master Data, Risk & Audit Governance, Identity & Operations',
     description:
       'Centralized platform administration separated for Segregation of Duties: enterprise master data, RBAC & SSO, Merkle audit governance, Secret Vault, backups, appearance, migrations, and automation.',
+    summary: 'Master data, access and SSO, audit, vault, backups and automation.',
     defaultTab: 'admin-users',
     accentBg: 'bg-violet-50 dark:bg-violet-950/50',
     accentText: 'text-violet-600 dark:text-violet-400',
@@ -135,6 +142,7 @@ export const HUB_APPS: HubAppDefinition[] = [
     tagline: 'Personal Custody & Verification Portal',
     description:
       'Streamlined workspace for employees to view assigned corporate assets and complete scheduled physical verification confirmations.',
+    summary: 'View your assigned assets and confirm verifications.',
     defaultTab: 'my-verification',
     accentBg: 'bg-sky-50 dark:bg-sky-950/50',
     accentText: 'text-sky-600 dark:text-sky-400',

@@ -63,7 +63,19 @@ test('Phase 3 static audit: migrated modules have zero direct SQLite db imports'
   const directDbImportPattern = /import\s+\{[^}]*\bdb\b[^}]*\}\s+from\s+['"]\.\.?\/db(?:\.ts)?['"]/;
   const nodeSqliteImportPattern = /from\s+['"]node:sqlite['"]/;
 
-  for (const relPath of MIGRATED_PHASE3_FILES) {
+  // Route files split into a folder of the same name (audit A-14) are checked file by file too
+  const expanded = MIGRATED_PHASE3_FILES.flatMap((relPath) => {
+    const splitDir = path.resolve(process.cwd(), relPath.replace(/\.ts$/, ''));
+    if (!fs.existsSync(splitDir)) return [relPath];
+    return [
+      relPath,
+      ...fs
+        .readdirSync(splitDir)
+        .filter((f) => f.endsWith('.ts'))
+        .map((f) => path.join(relPath.replace(/\.ts$/, ''), f)),
+    ];
+  });
+  for (const relPath of expanded) {
     const absPath = path.resolve(process.cwd(), relPath);
     const content = fs.readFileSync(absPath, 'utf8');
     assert.equal(

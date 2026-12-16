@@ -154,7 +154,7 @@ export function registerReportGovernanceRoutes(app: Express) {
   app.get('/api/reports/signoff/clearance/:employeeId', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const empId = Number(req.params.employeeId);
       if (!Number.isInteger(empId) || empId <= 0) {
         return res.status(400).json({ error: 'Invalid employee ID' });
@@ -181,7 +181,7 @@ export function registerReportGovernanceRoutes(app: Express) {
   // Statutory Physical Verification Certificate
   app.get('/api/reports/signoff/verification-certificate', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const scopedCompanyId = resolveTenantCompanyId(currentUser, req.query.company_id, false);
       const asOf = typeof req.query.as_of_date === 'string' ? req.query.as_of_date : undefined;
       const domain = resolveGovernanceDomainScope(currentUser, req.query.asset_domain);
@@ -199,7 +199,7 @@ export function registerReportGovernanceRoutes(app: Express) {
   // Live Preview & Schedule Integrity Overview
   app.get('/api/reports/audit-pack/preview', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const scopedCompanyId = resolveTenantCompanyId(currentUser, req.query.company_id, false);
       const asOf = typeof req.query.as_of_date === 'string' ? req.query.as_of_date : undefined;
       const domain = resolveGovernanceDomainScope(currentUser, req.query.asset_domain);
@@ -218,7 +218,7 @@ export function registerReportGovernanceRoutes(app: Express) {
   // Consolidated Multi-Sheet Audit Evidence Workbook (.xlsx)
   app.get('/api/reports/audit-pack/export.xlsx', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const scopedCompanyId = resolveTenantCompanyId(currentUser, req.query.company_id, false);
       const asOf = typeof req.query.as_of_date === 'string' ? req.query.as_of_date : undefined;
       const domain = resolveGovernanceDomainScope(currentUser, req.query.asset_domain);
@@ -242,7 +242,7 @@ export function registerReportGovernanceRoutes(app: Express) {
   // Tamper-Evident Audit Evidence Manifest (.json)
   app.get('/api/reports/audit-pack/manifest.json', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const scopedCompanyId = resolveTenantCompanyId(currentUser, req.query.company_id, false);
       const asOf = typeof req.query.as_of_date === 'string' ? req.query.as_of_date : undefined;
       const domain = resolveGovernanceDomainScope(currentUser, req.query.asset_domain);
@@ -271,7 +271,7 @@ export function registerReportGovernanceRoutes(app: Express) {
   app.get('/api/reports/schedules', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const scopedCompanyId = resolveTenantCompanyId(currentUser, req.query.company_id, false);
       const where: string[] = ['1=1'];
       const params: any[] = [];
@@ -312,7 +312,7 @@ export function registerReportGovernanceRoutes(app: Express) {
   app.post('/api/reports/schedules', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       assertNotViewer(currentUser);
 
       const {
@@ -417,7 +417,7 @@ export function registerReportGovernanceRoutes(app: Express) {
   app.put('/api/reports/schedules/:id', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       assertNotViewer(currentUser);
 
       const id = Number(req.params.id);
@@ -516,7 +516,7 @@ export function registerReportGovernanceRoutes(app: Express) {
   app.delete('/api/reports/schedules/:id', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       assertNotViewer(currentUser);
 
       const id = Number(req.params.id);
@@ -543,7 +543,7 @@ export function registerReportGovernanceRoutes(app: Express) {
   app.post('/api/reports/schedules/:id/run', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       assertNotViewer(currentUser);
 
       const id = Number(req.params.id);
@@ -587,7 +587,7 @@ export function registerReportGovernanceRoutes(app: Express) {
   app.get('/api/reports/schedules/:id/runs', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
         return res.status(400).json({ error: 'Invalid schedule ID' });
@@ -620,7 +620,7 @@ export function registerReportGovernanceRoutes(app: Express) {
   app.get('/api/reports/schedules/:id/download', async (req: Request, res: Response) => {
     try {
       const activeDb = getActiveDb();
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
         return res.status(400).json({ error: 'Invalid schedule ID' });

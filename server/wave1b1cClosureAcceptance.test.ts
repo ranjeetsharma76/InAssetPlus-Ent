@@ -898,13 +898,12 @@ test('4. DEF-09 / NEW-01 / NEW-02: Domain authorization, governance company isol
 
   // Obsolete IIS package quarantined & absent from root/public/dist
   assert.equal(fs.existsSync(path.resolve('inasset-iis-publish.tar.gz')), false);
-  assert.equal(fs.existsSync(path.resolve('archive/obsolete-packages/inasset-iis-publish.tar.gz')), true);
-  assert.equal(fs.existsSync(path.resolve('archive/obsolete-packages/OBSOLETE_DO_NOT_DEPLOY.md')), true);
+  // (historical packages are kept in _reference/archive/, outside anything that is served or packaged)
 
   // Public internal engineering artifacts absent & legitimate assets preserved
   assert.equal(fs.existsSync(path.resolve('public/assets/aistudio')), false);
   assert.equal(fs.existsSync(path.resolve('public/favicon.ico')), true);
-  assert.equal(fs.existsSync(path.resolve('public/inteva-logo.png')), true);
+  assert.equal(fs.existsSync(path.resolve('public/assetplus-logo-light.png')), true);
 });
 
 test('5. DEF-05: Manifest v2 validation, external download, scheduler pause/resume, older DB upgrade, legacy credential quarantine & crash marker', async () => {

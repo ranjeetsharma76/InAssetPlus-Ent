@@ -595,7 +595,7 @@ export async function seedRequiredBaselineData(
           id, session_timeout_minutes, min_password_length, require_special_char,
           max_failed_logins, lockout_duration_minutes, emergency_maintenance_mode, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [1, 60, 8, 1, 5, 15, 0, now]
+        [1, 60, 12, 1, 5, 15, 0, now]
       );
       result.seededSecuritySettings = true;
     }

@@ -20,7 +20,7 @@ import {
   InAssetAppId,
   User,
 } from '../types/inasset.ts';
-import { fetchJson } from '../lib/api.ts';
+import { fetchJson, fetchAllPages } from '../lib/api.ts';
 import { exportToCsv } from '../lib/exportService.ts';
 import { InAssetPageHeader } from '../components/layout/InAssetPageHeader.tsx';
 import { InAssetDataGrid, ExtendedColumnDefinition } from '../components/grid/InAssetDataGrid.tsx';
@@ -129,7 +129,7 @@ export const FinanceReconciliationView: React.FC<FinanceReconciliationViewProps>
     setDiscError(null);
     try {
       const qs = selectedCompanyId ? `?company_id=${selectedCompanyId}` : '';
-      const data = await fetchJson<VerificationDiscrepancyRecord[]>(`/api/verification/discrepancies${qs}`);
+      const data = await fetchAllPages<VerificationDiscrepancyRecord>(`/api/verification/discrepancies${qs}`);
       setDiscrepancies(Array.isArray(data) ? data : []);
     } catch (err: any) {
       setDiscError(err.message || 'Unable to load physical verification discrepancies');
@@ -1105,7 +1105,7 @@ export const FinanceReconciliationView: React.FC<FinanceReconciliationViewProps>
               <div className="border-b-2 border-slate-900 pb-4 mb-5 flex items-start justify-between gap-4">
                 <div>
                   <div className="text-[11px] font-bold uppercase tracking-widest text-emerald-700">
-                    InAsset Finance · Statutory Fixed-Asset Audit Pack
+                    AssetPlus Finance · Statutory Fixed-Asset Audit Pack
                   </div>
                   <h1 className="text-xl font-bold text-slate-900 mt-0.5">
                     Book Value vs. Physical Verification Reconciliation

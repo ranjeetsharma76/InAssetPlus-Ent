@@ -1,7 +1,7 @@
 {
-  "name": "react-example",
+  "name": "assetplus-enterprise",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -18,10 +18,13 @@
     "package:prod": "powershell -ExecutionPolicy Bypass -File scripts/package-production.ps1",
     "preview": "vite preview",
     "clean": "node -e \"import('node:fs').then(fs=>{fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('server.js',{force:true});})\"",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test server/a01CrossScopeAuthorization.test.ts server/a03Mfa.test.ts server/accessRecovery.test.ts server/productionReadiness.test.ts server/stage1SecurityRbacAuditRemediation.test.ts server/stage1WorkstreamsAFRemediation.test.ts server/wave1aSecurity.test.ts server/secretManagement.test.ts server/phase5aProvisioning.test.ts server/valuationService.test.ts server/depreciationEngine.segmented.test.ts",
+    "test:all": "tsx --test \"server/**/*.test.ts\"",
+    "access:recover": "node scripts/issue-access-recovery.mjs"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
     "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
     "dotenv": "^17.2.3",
@@ -29,7 +32,6 @@
     "express": "^4.21.2",
     "jose": "^6.2.19",
     "lucide-react": "^0.546.0",
-    "motion": "^12.23.24",
     "mssql": "^12.8.0",
     "openid-client": "^6.9.1",
     "qrcode": "^1.5.4",

@@ -13,6 +13,9 @@
 
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
+import dnsCallback from 'node:dns';
+import http from 'node:http';
+import https from 'node:https';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -471,21 +474,96 @@ async function assertHostResolvesPublic(hostname: string): Promise<void> {
 
 async function defaultHttpTransport(req: OutboundTransportRequest): Promise<OutboundTransportResponse> {
   const parsed = validateSafeOutboundUrl(req.url);
+  // Early, readable rejection for private/metadata targets (same message as before)
   await assertHostResolvesPublic(parsed.hostname);
+  // A-13: the connection itself uses a validating DNS lookup, so the address that is checked is the
+  // address that is dialled. This closes the DNS-rebinding window between the check above and connect.
+  return sendPinnedHttpRequest(parsed, req);
+}
 
-  const response = await fetch(parsed.toString(), {
-    method: req.method,
-    headers: req.headers,
-    body: req.body,
-    redirect: 'error',
-    signal: AbortSignal.timeout(Math.max(1000, Math.min(30000, req.timeoutMs || 10000))),
+/** dns.lookup replacement that refuses private, loopback, link-local and metadata addresses. */
+function publicOnlyLookup(
+  hostname: string,
+  options: any,
+  callback: (err: NodeJS.ErrnoException | null, address?: any, family?: number) => void
+): void {
+  dnsCallback.lookup(hostname, { ...(options || {}), all: true }, (err, addresses) => {
+    if (err) return callback(err);
+    const list = (Array.isArray(addresses) ? addresses : []) as Array<{ address: string; family: number }>;
+    if (list.length === 0) {
+      return callback(Object.assign(new Error(`Unable to resolve outbound host "${hostname}".`), { code: 'ENOTFOUND' }));
+    }
+    const blocked = list.find((rec) => isPrivateOrReservedIp(rec.address));
+    if (blocked) {
+      return callback(
+        Object.assign(
+          new Error(`Outbound host "${hostname}" resolved to blocked private/internal IP ${blocked.address}.`),
+          { code: 'EBLOCKEDADDRESS' }
+        )
+      );
+    }
+    if (options && options.all) return callback(null, list);
+    return callback(null, list[0].address, list[0].family);
   });
-  const text = await response.text().catch(() => '');
-  return {
-    ok: response.ok,
-    status: response.status,
-    bodyText: text.slice(0, 800),
-  };
+}
+
+export function sendPinnedHttpRequest(parsed: URL, req: OutboundTransportRequest): Promise<OutboundTransportResponse> {
+  const timeoutMs = Math.max(1000, Math.min(30000, req.timeoutMs || 10000));
+  const client = parsed.protocol === 'https:' ? https : http;
+  const bodyBuffer = req.body !== undefined && req.body !== null ? Buffer.from(String(req.body), 'utf8') : null;
+  const headers: Record<string, string | number> = { ...(req.headers || {}) };
+  if (bodyBuffer && !Object.keys(headers).some((h) => h.toLowerCase() === 'content-length')) {
+    headers['Content-Length'] = bodyBuffer.length;
+  }
+
+  return new Promise<OutboundTransportResponse>((resolve, reject) => {
+    const outbound = client.request(
+      {
+        protocol: parsed.protocol,
+        hostname: parsed.hostname.replace(/^\[|\]$/g, ''),
+        port: parsed.port || undefined,
+        path: `${parsed.pathname}${parsed.search}`,
+        method: req.method,
+        headers,
+        lookup: publicOnlyLookup as any,
+        timeout: timeoutMs,
+        servername: net.isIP(parsed.hostname.replace(/^\[|\]$/g, '')) ? undefined : parsed.hostname,
+      },
+      (response) => {
+        const chunks: Buffer[] = [];
+        let received = 0;
+        response.on('data', (chunk: Buffer) => {
+          // Only the first 800 characters are kept; stop buffering beyond 64 KB
+          if (received < 65_536) {
+            chunks.push(chunk);
+            received += chunk.length;
+          }
+        });
+        response.on('end', () => {
+          const status = Number(response.statusCode || 0);
+          resolve({
+            ok: status >= 200 && status < 300,
+            status,
+            bodyText: Buffer.concat(chunks).toString('utf8').slice(0, 800),
+          });
+        });
+        response.on('error', reject);
+      }
+    );
+    const hardTimer = setTimeout(() => {
+      outbound.destroy(Object.assign(new Error(`Outbound request timed out after ${timeoutMs} ms.`), { name: 'TimeoutError' }));
+    }, timeoutMs);
+    outbound.on('timeout', () => {
+      outbound.destroy(Object.assign(new Error(`Outbound request timed out after ${timeoutMs} ms.`), { name: 'TimeoutError' }));
+    });
+    outbound.on('error', (err) => {
+      clearTimeout(hardTimer);
+      reject(err);
+    });
+    outbound.on('close', () => clearTimeout(hardTimer));
+    if (bodyBuffer) outbound.write(bodyBuffer);
+    outbound.end();
+  });
 }
 
 // =========================================================================

@@ -185,7 +185,7 @@ export function registerAppearanceRoutes(app: Express): void {
   // 2. Effective appearance for authenticated user + authorized active company
   app.get('/api/appearance/effective', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const org = await readOrganizationAppearance();
 
       let companyBranding: CompanyBrandingRecord | null = null;
@@ -239,7 +239,7 @@ export function registerAppearanceRoutes(app: Express): void {
 
   app.put('/api/admin/appearance/organization', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const db = getActiveDb();
       const body = req.body || {};
 
@@ -322,7 +322,7 @@ export function registerAppearanceRoutes(app: Express): void {
   // 4. Company-specific branding settings (Admin RBAC: master.companies.read / update)
   app.get('/api/admin/appearance/company/:companyId', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const companyId = Number(req.params.companyId);
       if (!Number.isInteger(companyId) || companyId <= 0) {
         throw new HttpError(400, 'Invalid companyId parameter.');
@@ -344,7 +344,7 @@ export function registerAppearanceRoutes(app: Express): void {
 
   app.put('/api/admin/appearance/company/:companyId', async (req: Request, res: Response) => {
     try {
-      const currentUser: AuthenticatedUser = (req as any).user;
+      const currentUser: AuthenticatedUser = req.user!;
       const companyId = Number(req.params.companyId);
       if (!Number.isInteger(companyId) || companyId <= 0) {
         throw new HttpError(400, 'Invalid companyId parameter.');
