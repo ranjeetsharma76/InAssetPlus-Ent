@@ -3,8 +3,11 @@
  * Powered by ExcelJS (replaces vulnerable SheetJS/xlsx@0.18.5 — DEF-04).
  */
 
-import { Response } from 'express';
+import { Request, Response } from 'express';
 import ExcelJS from 'exceljs';
+import { getActiveDb } from '../database/providerRegistry.ts';
+import { appendAuditLog } from '../services/auditLedgerService.ts';
+import { resolveRequestClientIp } from '../auth/sessionService.ts';
 
 const FORMULA_PREFIX_REGEX = /^[\t\r]|^[\s\u0000-\u001F]*[=+\-@]/;
 const PURE_SIGNED_NUMBER_REGEX = /^-?\d+(\.\d+)?$/;
@@ -156,6 +159,58 @@ export async function buildExcelWorkbookBuffer(
   return Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer);
 }
 
+/**
+ * Records an immutable DATA_EXPORTED audit ledger event when an authenticated user exports data.
+ * Best-effort so standalone unit checks without an initialized DB never break.
+ */
+export async function recordDataExportAuditEvent(
+  req: Request | undefined,
+  details: {
+    format: 'XLSX' | 'CSV' | 'JSON';
+    filename: string;
+    rowCount?: number | null;
+  }
+): Promise<void> {
+  try {
+    if (!req?.user?.id) return;
+    const lowerName = String(details.filename || '').toLowerCase();
+    const lowerPath = String(req.path || '').toLowerCase();
+    if (lowerName.includes('template') || lowerPath.includes('template.csv')) return;
+
+    const db = getActiveDb();
+    const queryCompId = Number(req.query?.company_id || req.header('x-assetplus-company-id'));
+    const companyId =
+      req.user.company_id != null
+        ? Number(req.user.company_id)
+        : Number.isFinite(queryCompId) && queryCompId > 0
+        ? queryCompId
+        : null;
+
+    await appendAuditLog(db, {
+      companyId,
+      siteId: null,
+      targetType: 'DATA_EXPORT',
+      targetId: Number(req.user.id),
+      eventType: 'DATA_EXPORTED',
+      actorUserId: Number(req.user.id),
+      afterJson: {
+        format: details.format,
+        filename: details.filename,
+        path: req.originalUrl || req.path || '',
+        rowCount: details.rowCount ?? null,
+        actorUsername: req.user.username,
+        actorRole: req.user.role_code,
+        ipAddress: resolveRequestClientIp(req),
+      },
+      reason: `Exported ${details.format} file ${details.filename}${
+        details.rowCount != null ? ` (${details.rowCount} rows)` : ''
+      }`,
+    });
+  } catch {
+    // Never block or fail a file download if audit ledger is not bootstrapped in an isolated unit test
+  }
+}
+
 export async function sendExcelWorkbook(
   res: Response,
   filename: string,
@@ -167,6 +222,11 @@ export async function sendExcelWorkbook(
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+  await recordDataExportAuditEvent((res as any).req as Request | undefined, {
+    format: 'XLSX',
+    filename: safeFilename,
+    rowCount: rows.length,
+  });
   res.send(buffer);
 }
 
@@ -175,5 +235,21 @@ export function sendCsvFile(res: Response, filename: string, csvContent: string)
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
-  res.send('\uFEFF' + csvContent);
+  const rowCount = Math.max(
+    0,
+    String(csvContent || '')
+      .split(/\r?\n/)
+      .filter((line) => line.trim().length > 0).length - 1
+  );
+  recordDataExportAuditEvent((res as any).req as Request | undefined, {
+    format: 'CSV',
+    filename: safeFilename,
+    rowCount,
+  })
+    .catch(() => {})
+    .finally(() => {
+      if (!res.headersSent) {
+        res.send('\uFEFF' + csvContent);
+      }
+    });
 }

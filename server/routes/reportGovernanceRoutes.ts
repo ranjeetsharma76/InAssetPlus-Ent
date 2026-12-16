@@ -18,6 +18,7 @@ import {
   resolveTenantCompanyId,
 } from '../authHelpers.ts';
 import { assertPermissionInScope } from '../rbac/authorizationEngine.ts';
+import { recordDataExportAuditEvent } from '../utils/exportHelpers.ts';
 import {
   ALLOWED_REPORT_KEYS,
   SCHEDULED_REPORT_CATALOG,
@@ -233,6 +234,11 @@ export function registerReportGovernanceRoutes(app: Express) {
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
       res.setHeader('X-Audit-Pack-SHA256', built.manifest.packSha256);
+      await recordDataExportAuditEvent(req, {
+        format: 'XLSX',
+        filename: safeName,
+        rowCount: null,
+      });
       res.send(built.buffer);
     } catch (err) {
       return handleRouteError(res, err, 'Failed to export audit evidence workbook');
@@ -257,6 +263,11 @@ export function registerReportGovernanceRoutes(app: Express) {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
       res.setHeader('X-Audit-Pack-SHA256', pack.manifest.packSha256);
+      await recordDataExportAuditEvent(req, {
+        format: 'JSON',
+        filename: safeName,
+        rowCount: null,
+      });
       res.send(JSON.stringify(pack.manifest, null, 2));
     } catch (err) {
       return handleRouteError(res, err, 'Failed to export audit manifest');

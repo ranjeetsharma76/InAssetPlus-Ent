@@ -365,3 +365,42 @@ export function registerSecurityMiddleware(app: Express): void {
   app.use('/api/admin/sessions', adminSecurityLimiter);
   app.use('/api/admin/security', adminSecurityLimiter);
 }
+
+const DATA_EXPORT_PATH_REGEX =
+  /^\/(reports\/audit-pack\/(export\.xlsx|manifest\.json)|.*\/export(\.(csv|xlsx))?|.*\/export-[a-z0-9-]+\.(csv|xlsx))$/i;
+
+/**
+ * Per-user (fallback IP) rate limiter for bulk CSV/Excel/Audit-Pack downloads.
+ * Skips template CSV downloads so master-data import templates remain unrestricted.
+ */
+export function createDataExportRateLimitMiddleware(options?: {
+  windowMs?: number;
+  maxRequests?: number;
+}) {
+  const windowMs = Math.max(
+    10_000,
+    options?.windowMs ?? Number(process.env.ASSETPLUS_EXPORT_RATE_LIMIT_WINDOW_MS || 15 * 60_000)
+  );
+  const maxRequests = Math.max(
+    3,
+    options?.maxRequests ?? Number(process.env.ASSETPLUS_EXPORT_RATE_LIMIT_MAX || 45)
+  );
+  const limiter = createScopedRateLimiter({
+    name: 'data_export',
+    windowMs,
+    maxRequests,
+    keyGenerator: (req) => {
+      if (req.user?.id) return `user:${req.user.id}`;
+      return normalizeClientIpKey(req.ip || req.socket.remoteAddress);
+    },
+    message: 'Too many data export requests. Please wait a few minutes before exporting again.',
+  });
+
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (req.method !== 'GET') return next();
+    const p = req.path || '';
+    if (/template\.csv$/i.test(p)) return next();
+    if (!DATA_EXPORT_PATH_REGEX.test(p)) return next();
+    return limiter(req, res, next);
+  };
+}

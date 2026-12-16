@@ -413,7 +413,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           badge: { label: 'ITAM · PO, Refresh & Clearance', tone: 'blue' as const },
           description:
             'IT hardware purchase orders, endpoint refresh vintage cohorts, office location distribution, and employee IT clearance certificates.',
-          btnCls: 'bg-blue-600 hover:bg-blue-700 text-white',
+          btnCls: 'ap-btn-primary',
         }
       : domain === 'EAM'
       ? {

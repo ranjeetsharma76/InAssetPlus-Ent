@@ -276,7 +276,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </button>
                     <button
                       onClick={() => onOpenApp('itam', 'itam-overview')}
-                      className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold transition cursor-pointer"
+                      className="flex items-center gap-1 px-3 py-1.5 rounded-lg ap-btn-primary text-[11px] font-semibold transition cursor-pointer"
                     >
                       <span>Open ITAM</span>
                       <ChevronRight className="w-3.5 h-3.5" />

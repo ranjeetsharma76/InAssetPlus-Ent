@@ -35,6 +35,7 @@ import {
   parseSpreadsheetInput,
 } from '../../assetImportService.ts';
 import { appendAuditLog } from '../../services/auditLedgerService.ts';
+import { withIdempotency } from '../../utils/idempotency.ts';
 import {
   classifyCategoryDomain,
   isCategoryAllowedInDomain,
@@ -61,20 +62,27 @@ export function registerAssetPart4(app: Express) {
 
       assertTenantAccess(currentUser, asset.company_id, 'asset', { siteId: asset.site_id });
 
-      const normalizedEventType = String(event_type || '').trim().toUpperCase();
-      if (!['ISSUE', 'TRANSFER', 'RETURN', 'ACKNOWLEDGE'].includes(normalizedEventType)) {
-        return res.status(400).json({ error: 'Invalid custody event_type. Expected ISSUE, TRANSFER, RETURN, or ACKNOWLEDGE.' });
-      }
-      if (['DISPOSED', 'WRITTEN_OFF', 'RETIRED', 'TRANSFERRED_OUT'].includes(String(asset.status || '').toUpperCase())) {
-        return res.status(409).json({
-          error: `Custody operation ${normalizedEventType} is prohibited for asset ${asset.asset_number} in ${asset.status} status.`,
-        });
-      }
+      return await withIdempotency(req, res, `custody:${assetId}`, currentUser.id, async () => {
+        const normalizedEventType = String(event_type || '').trim().toUpperCase();
+        if (!['ISSUE', 'TRANSFER', 'RETURN', 'ACKNOWLEDGE'].includes(normalizedEventType)) {
+          return {
+            status: 400,
+            body: { error: 'Invalid custody event_type. Expected ISSUE, TRANSFER, RETURN, or ACKNOWLEDGE.' },
+          };
+        }
+        if (['DISPOSED', 'WRITTEN_OFF', 'RETIRED', 'TRANSFERRED_OUT'].includes(String(asset.status || '').toUpperCase())) {
+          return {
+            status: 409,
+            body: {
+              error: `Custody operation ${normalizedEventType} is prohibited for asset ${asset.asset_number} in ${asset.status} status.`,
+            },
+          };
+        }
 
-      const now = new Date().toISOString();
-      const effDate = effective_at || now.split('T')[0];
+        const now = new Date().toISOString();
+        const effDate = effective_at || now.split('T')[0];
 
-      await activeDb.withTransaction(async (tx) => {
+        await activeDb.withTransaction(async (tx) => {
         const liveAsset = await tx.queryOne<any>('SELECT * FROM assets WHERE id = ?', [assetId]);
         if (!liveAsset || ['DISPOSED', 'WRITTEN_OFF', 'RETIRED', 'TRANSFERRED_OUT'].includes(String(liveAsset.status || '').toUpperCase())) {
           throw new HttpError(409, 'Asset is in a terminal state and cannot undergo custody changes.');
@@ -281,9 +289,10 @@ export function registerAssetPart4(app: Express) {
           occurredAt: now,
           reason: notes || `Custody event: ${normalizedEventType}`,
         });
-      });
+        });
 
-      res.json({ success: true });
+        return { status: 200, body: { success: true } };
+      });
     } catch (err: any) {
       return handleRouteError(res, err, 'Custody operation failed');
     }

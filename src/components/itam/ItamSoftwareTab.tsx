@@ -453,7 +453,7 @@ export const ItamSoftwareTab: React.FC<ItamSoftwareTabProps> = ({
             <button
               type="button"
               onClick={() => setShowNewLicense(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition cursor-pointer shadow-xs whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg ap-btn-primary text-xs font-semibold transition cursor-pointer shadow-xs whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Software Pool</span>
@@ -731,7 +731,7 @@ export const ItamSoftwareTab: React.FC<ItamSoftwareTabProps> = ({
                   </button>
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold ap-btn-primary rounded-lg shadow-xs cursor-pointer"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Save Software Pool</span>
@@ -855,7 +855,7 @@ export const ItamSoftwareTab: React.FC<ItamSoftwareTabProps> = ({
                   </button>
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold ap-btn-primary rounded-lg shadow-xs cursor-pointer"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Assign Seat</span>

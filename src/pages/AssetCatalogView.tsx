@@ -210,8 +210,8 @@ export const AssetCatalogView: React.FC<AssetCatalogViewProps> = ({
           badge: { label: `${domainItems.length} IT Standard Models`, tone: 'blue' as const },
           description:
             'Approved corporate laptops, workstations, servers, networking gear, and IT peripherals with benchmark pricing and stock counts.',
-          primaryBtn: 'bg-blue-600 hover:bg-blue-700 text-white',
-          activeChip: 'bg-blue-600 text-white shadow-2xs',
+          primaryBtn: 'ap-btn-primary',
+          activeChip: 'ap-btn-primary shadow-2xs',
         }
       : domain === 'EAM'
       ? {

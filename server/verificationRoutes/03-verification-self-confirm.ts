@@ -35,6 +35,7 @@ import {
   resolveFoundUnrecordedAsset,
 } from '../services/procurementContractVerificationService.ts';
 import { appendAuditLog } from '../services/auditLedgerService.ts';
+import { withIdempotency } from '../utils/idempotency.ts';
 import { isCategoryAllowedInDomain } from '../../shared/assetDomainPolicy.ts';
 import { queryListPage, readListPage } from '../utils/listPaging.ts';
 import {
@@ -359,16 +360,18 @@ export function registerVerificationPart3(app: Express) {
       if (!campaign) return res.status(404).json({ error: 'Verification campaign not found.' });
       assertTenantAccess(currentUser, campaign.company_id, 'verification campaign', { siteId: campaign.site_id });
 
-      const result = await closeVerificationCampaignWithSignoff(activeDb, {
-        companyId: Number(campaign.company_id),
-        campaignId,
-        signoffNotes: req.body.signoff_notes ?? null,
-        allowVarianceSignoff: Boolean(req.body.allow_variance_signoff),
-        actorUserId: currentUser.id,
-        overrideMakerChecker: Boolean(req.body.override_maker_checker),
-        overrideReason: req.body.override_reason ?? null,
+      return await withIdempotency(req, res, `verification-signoff:${campaignId}`, currentUser.id, async () => {
+        const result = await closeVerificationCampaignWithSignoff(activeDb, {
+          companyId: Number(campaign.company_id),
+          campaignId,
+          signoffNotes: req.body.signoff_notes ?? null,
+          allowVarianceSignoff: Boolean(req.body.allow_variance_signoff),
+          actorUserId: currentUser.id,
+          overrideMakerChecker: Boolean(req.body.override_maker_checker),
+          overrideReason: req.body.override_reason ?? null,
+        });
+        return { status: 200, body: result };
       });
-      res.json(result);
     } catch (err: any) {
       return handleRouteError(res, err, 'Failed to close verification campaign with sign-off');
     }

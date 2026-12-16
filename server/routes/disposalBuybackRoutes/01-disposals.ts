@@ -31,6 +31,7 @@ import {
   hasPermissionInScope,
 } from '../../rbac/authorizationEngine.ts';
 import { appendAuditLog } from '../../services/auditLedgerService.ts';
+import { withIdempotency } from '../../utils/idempotency.ts';
 import {
   canViewBuybackOverrideAudit,
   serializeDisposalRecordForUser,
@@ -427,11 +428,13 @@ export function registerDisposalBuybackPart1(app: Express) {
       const currentUser: AuthenticatedUser = req.user!;
       assertPermissionInScope(currentUser, 'disposal.execute');
 
-      const result = await executeAssetDisposal(currentUser, req.body);
-      if ('error' in result) {
-        return res.status(result.status).json({ error: result.error });
-      }
-      return res.status(result.status).json(result.data);
+      return await withIdempotency(req, res, 'disposals:create', currentUser.id, async () => {
+        const result = await executeAssetDisposal(currentUser, req.body);
+        if ('error' in result) {
+          return { status: result.status, body: { error: result.error } };
+        }
+        return { status: result.status, body: result.data };
+      });
     } catch (err) {
       return handleRouteError(res, err, 'Failed to process asset disposal');
     }

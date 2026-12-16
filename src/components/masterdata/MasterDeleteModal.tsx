@@ -1,7 +1,8 @@
 import React from 'react';
-import { AlertTriangle, Shield, X } from 'lucide-react';
+import { AlertTriangle, Lock, Shield, X } from 'lucide-react';
 
 export type MasterEntityType = 'company' | 'employee' | 'site' | 'category' | 'vendor';
+export type CompanyDeleteStepUpMethod = 'TOTP' | 'PASSWORD' | 'ENTITY_CODE';
 
 export interface DeleteTargetItem {
   type: MasterEntityType;
@@ -18,6 +19,10 @@ interface MasterDeleteModalProps {
   deleteMode: 'soft' | 'force';
   isExecutingDelete: boolean;
   onChangeDeleteMode: (mode: 'soft' | 'force') => void;
+  stepUpMethod?: CompanyDeleteStepUpMethod;
+  stepUpValue?: string;
+  onChangeStepUpValue?: (val: string) => void;
+  deleteError?: string | null;
   onClose: () => void;
   onExecuteDelete: () => void;
 }
@@ -29,10 +34,16 @@ export const MasterDeleteModal: React.FC<MasterDeleteModalProps> = ({
   deleteMode,
   isExecutingDelete,
   onChangeDeleteMode,
+  stepUpMethod = 'TOTP',
+  stepUpValue = '',
+  onChangeStepUpValue,
+  deleteError = null,
   onClose,
   onExecuteDelete,
 }) => {
   if (!deleteTarget) return null;
+  const requiresCompanyStepUp = deleteTarget.type === 'company';
+  const stepUpReady = !requiresCompanyStepUp || Boolean(stepUpValue.trim());
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
@@ -241,6 +252,56 @@ export const MasterDeleteModal: React.FC<MasterDeleteModalProps> = ({
                 </p>
               </div>
             )}
+
+            {requiresCompanyStepUp && (
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl space-y-2">
+                <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-slate-100 text-xs">
+                  <Lock className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                  <span>
+                    {stepUpMethod === 'TOTP'
+                      ? 'Step-Up Two-Step Verification (2FA)'
+                      : stepUpMethod === 'PASSWORD'
+                      ? 'Step-Up Password Verification'
+                      : 'Legal Entity Confirmation Code'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
+                  {stepUpMethod === 'TOTP'
+                    ? 'Enter your current 6-digit authenticator code (or single-use recovery code) to authorize removing this legal entity.'
+                    : stepUpMethod === 'PASSWORD'
+                    ? 'Re-enter your account password to authorize removing this legal entity.'
+                    : `Type the entity code (${deleteTarget.code || deleteTarget.name}) to confirm removal.`}
+                </p>
+                <input
+                  type={stepUpMethod === 'PASSWORD' ? 'password' : 'text'}
+                  value={stepUpValue}
+                  onChange={(e) => onChangeStepUpValue?.(e.target.value)}
+                  autoComplete={
+                    stepUpMethod === 'TOTP'
+                      ? 'one-time-code'
+                      : stepUpMethod === 'PASSWORD'
+                      ? 'current-password'
+                      : 'off'
+                  }
+                  placeholder={
+                    stepUpMethod === 'TOTP'
+                      ? '000000 or recovery code'
+                      : stepUpMethod === 'PASSWORD'
+                      ? 'Current password'
+                      : deleteTarget.code || 'Entity code'
+                  }
+                  className={`ap-input w-full px-3 py-2 rounded-lg text-xs ${
+                    stepUpMethod === 'TOTP' ? 'font-mono tracking-widest' : ''
+                  }`}
+                />
+              </div>
+            )}
+
+            {deleteError && (
+              <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/45 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-medium">
+                {deleteError}
+              </div>
+            )}
           </div>
         )}
 
@@ -255,9 +316,9 @@ export const MasterDeleteModal: React.FC<MasterDeleteModalProps> = ({
           </button>
           <button
             type="button"
-            disabled={isLoadingDependencies || isExecutingDelete}
+            disabled={isLoadingDependencies || isExecutingDelete || !stepUpReady}
             onClick={onExecuteDelete}
-            className={`px-4 py-2 text-white font-bold rounded-lg cursor-pointer flex items-center gap-1.5 shadow-xs ${
+            className={`px-4 py-2 text-white font-bold rounded-lg cursor-pointer flex items-center gap-1.5 shadow-xs disabled:opacity-50 disabled:cursor-not-allowed ${
               deleteMode === 'force' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-amber-600 hover:bg-amber-700'
             }`}
           >

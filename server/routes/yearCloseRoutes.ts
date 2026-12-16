@@ -19,6 +19,7 @@ import {
   assertPermissionInScope,
   recordRbacAuditEvent,
 } from '../rbac/authorizationEngine.ts';
+import { withIdempotency } from '../utils/idempotency.ts';
 
 async function getNextCloseEventNumber(tx: ITransactionContext, closeId: number): Promise<number> {
   const row = await tx.queryOne<{ max_ev: number }>(
@@ -326,27 +327,30 @@ export function registerYearCloseRoutes(app: Express) {
         companyId: close.company_id,
         requiresCompanyWide: true,
       });
-      if (close.status !== 'DRAFT') {
-        return res.status(400).json({ error: 'Only DRAFT closes can be submitted' });
-      }
 
-      const now = new Date().toISOString();
-      await activeDb.withTransaction(async (tx) => {
-        await tx.execute(
-          `UPDATE financial_year_closes SET status = 'SUBMITTED', submitted_at = ?, updated_at = ?
-           WHERE id = ?`,
-          [now, now, closeId]
-        );
+      return await withIdempotency(req, res, `close-submit:${closeId}`, currentUser.id, async () => {
+        if (close.status !== 'DRAFT') {
+          return { status: 400, body: { error: 'Only DRAFT closes can be submitted' } };
+        }
 
-        const nextEventNum = await getNextCloseEventNumber(tx, closeId);
-        await tx.execute(
-          `INSERT INTO financial_close_events (close_id, event_number, event_type, from_status, to_status, actor_user_id, reason, occurred_at)
-           VALUES (?, ?, 'SUBMITTED', 'DRAFT', 'SUBMITTED', ?, 'Submitted for maker-checker review', ?)`,
-          [closeId, nextEventNum, currentUser.id, now]
-        );
+        const now = new Date().toISOString();
+        await activeDb.withTransaction(async (tx) => {
+          await tx.execute(
+            `UPDATE financial_year_closes SET status = 'SUBMITTED', submitted_at = ?, updated_at = ?
+             WHERE id = ?`,
+            [now, now, closeId]
+          );
+
+          const nextEventNum = await getNextCloseEventNumber(tx, closeId);
+          await tx.execute(
+            `INSERT INTO financial_close_events (close_id, event_number, event_type, from_status, to_status, actor_user_id, reason, occurred_at)
+             VALUES (?, ?, 'SUBMITTED', 'DRAFT', 'SUBMITTED', ?, 'Submitted for maker-checker review', ?)`,
+            [closeId, nextEventNum, currentUser.id, now]
+          );
+        });
+
+        return { status: 200, body: { success: true, status: 'SUBMITTED' } };
       });
-
-      res.json({ success: true, status: 'SUBMITTED' });
     } catch (err) {
       return handleRouteError(res, err, 'Failed to submit close');
     }
@@ -367,42 +371,43 @@ export function registerYearCloseRoutes(app: Express) {
         requiresCompanyWide: true,
       });
 
-      if (close.status !== 'SUBMITTED') {
-        return res.status(400).json({ error: 'Only SUBMITTED closes can be approved' });
-      }
+      return await withIdempotency(req, res, `close-approve:${closeId}`, currentUser.id, async () => {
+        if (close.status !== 'SUBMITTED') {
+          return { status: 400, body: { error: 'Only SUBMITTED closes can be approved' } };
+        }
 
-      // CRITICAL MAKER-CHECKER ENFORCEMENT (Wave 2D): Blocks self-approval even across multiple roles and Global Admin,
-      // unless explicit audited `workflow.override.execute` permission is invoked.
-      const makerCheck = await assertMakerCheckerSeparation({
-        db: activeDb,
-        actor: currentUser,
-        makerUserId: close.prepared_by_user_id,
-        workflowName: 'Financial Year Close',
-        targetType: 'FINANCIAL_CLOSE',
-        targetId: closeId,
-        companyId: close.company_id,
-        permissionCode: 'financial.close.approve',
-        allowExplicitOverride: true,
-        overrideMakerChecker: Boolean(req.body?.override_maker_checker),
-        overrideReason: req.body?.override_reason,
-      });
-
-      if (decision.matchedScope === 'DELEGATION') {
-        await recordRbacAuditEvent(activeDb, {
-          eventType: 'DELEGATED_APPROVAL_EXECUTED',
-          actorUserId: currentUser.id,
+        // CRITICAL MAKER-CHECKER ENFORCEMENT (Wave 2D): Blocks self-approval even across multiple roles and Global Admin,
+        // unless explicit audited `workflow.override.execute` permission is invoked.
+        const makerCheck = await assertMakerCheckerSeparation({
+          db: activeDb,
+          actor: currentUser,
+          makerUserId: close.prepared_by_user_id,
+          workflowName: 'Financial Year Close',
+          targetType: 'FINANCIAL_CLOSE',
+          targetId: closeId,
           companyId: close.company_id,
           permissionCode: 'financial.close.approve',
-          decision: 'ALLOW',
-          reason: `Approved Financial Year Close #${closeId} using workflow delegation #${decision.delegationId}`,
-          metadata: { closeId, delegationId: decision.delegationId, overridden: makerCheck.overridden },
+          allowExplicitOverride: true,
+          overrideMakerChecker: Boolean(req.body?.override_maker_checker),
+          overrideReason: req.body?.override_reason,
         });
-      }
 
-      const now = new Date().toISOString();
+        if (decision.matchedScope === 'DELEGATION') {
+          await recordRbacAuditEvent(activeDb, {
+            eventType: 'DELEGATED_APPROVAL_EXECUTED',
+            actorUserId: currentUser.id,
+            companyId: close.company_id,
+            permissionCode: 'financial.close.approve',
+            decision: 'ALLOW',
+            reason: `Approved Financial Year Close #${closeId} using workflow delegation #${decision.delegationId}`,
+            metadata: { closeId, delegationId: decision.delegationId, overridden: makerCheck.overridden },
+          });
+        }
 
-      const approvalResult = await activeDb.withTransaction(async (tx) => {
-        // 0. Guard against duplicate snapshots or posting batches on the same close revision
+        const now = new Date().toISOString();
+
+        const approvalResult = await activeDb.withTransaction(async (tx) => {
+          // 0. Guard against duplicate snapshots or posting batches on the same close revision
         const existingSnapRow = await tx.queryOne<{ cnt: number }>(
           'SELECT COUNT(*) as cnt FROM financial_close_snapshots WHERE close_id = ?',
           [closeId]
@@ -675,10 +680,14 @@ export function registerYearCloseRoutes(app: Express) {
         };
       });
 
-      res.json({
-        success: true,
-        status: 'APPROVED',
-        ...approvalResult,
+        return {
+          status: 200,
+          body: {
+            success: true,
+            status: 'APPROVED',
+            ...approvalResult,
+          },
+        };
       });
     } catch (err) {
       return handleRouteError(res, err, 'Failed to approve financial close');

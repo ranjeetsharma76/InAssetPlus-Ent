@@ -601,6 +601,7 @@ export const AssetRegisterView: React.FC<AssetRegisterViewProps> = ({
         minWidth: 185,
         sortable: false,
         align: 'center',
+        pinned: 'right',
         cell: (asset) => (
           <div
             className="flex items-center justify-center gap-0.5"

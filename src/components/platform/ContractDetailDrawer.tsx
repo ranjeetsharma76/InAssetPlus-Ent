@@ -133,6 +133,17 @@ export const ContractDetailDrawer: React.FC<ContractDetailDrawerProps> = ({
     }
   }, [contractId, initialTab, loadDetail]);
 
+  useEffect(() => {
+    if (!contractId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [contractId, onClose]);
+
   const linkedAssetIdSet = useMemo(
     () => new Set((detail?.linked_assets || []).map((a) => a.id)),
     [detail]
@@ -253,7 +264,14 @@ export const ContractDetailDrawer: React.FC<ContractDetailDrawerProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-xs">
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-xs"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      role="dialog"
+      aria-modal="true"
+    >
       <div className="bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 w-full max-w-3xl h-full flex flex-col shadow-2xl">
         {/* Top Header */}
         <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4">
@@ -364,7 +382,7 @@ export const ContractDetailDrawer: React.FC<ContractDetailDrawerProps> = ({
             onClick={() => setActiveTab('schedule')}
             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-t-lg border-b-2 font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'schedule'
-                ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
+                ? 'ap-btn-primary border-b-2 shadow-2xs'
                 : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
             }`}
           >
@@ -376,7 +394,7 @@ export const ContractDetailDrawer: React.FC<ContractDetailDrawerProps> = ({
             onClick={() => setActiveTab('assets')}
             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-t-lg border-b-2 font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'assets'
-                ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
+                ? 'ap-btn-primary border-b-2 shadow-2xs'
                 : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
             }`}
           >
@@ -388,7 +406,7 @@ export const ContractDetailDrawer: React.FC<ContractDetailDrawerProps> = ({
             onClick={() => setActiveTab('renew')}
             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-t-lg border-b-2 font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'renew'
-                ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
+                ? 'ap-btn-primary border-b-2 shadow-2xs'
                 : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
             }`}
           >
@@ -653,7 +671,7 @@ export const ContractDetailDrawer: React.FC<ContractDetailDrawerProps> = ({
                           type="button"
                           disabled={linkingBusy || selectedToAttach.length === 0}
                           onClick={handleAttachAssets}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-40"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg ap-btn-primary text-xs font-semibold cursor-pointer disabled:opacity-40"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>Attach Selected ({selectedToAttach.length})</span>
@@ -827,7 +845,7 @@ export const ContractDetailDrawer: React.FC<ContractDetailDrawerProps> = ({
                         <button
                           type="submit"
                           disabled={renewBusy}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg ap-btn-primary font-semibold cursor-pointer disabled:opacity-50"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>{renewBusy ? 'Renewing...' : 'Confirm Contract Renewal'}</span>

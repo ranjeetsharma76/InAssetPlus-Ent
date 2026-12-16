@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { FinancialYearClose, FinancialBook, User, Asset } from '../types/inasset.ts';
 import {
   CheckCircle2,
@@ -12,7 +12,7 @@ import {
   ExternalLink,
   Scale,
 } from 'lucide-react';
-import { fetchJson } from '../lib/api.ts';
+import { fetchJson, createIdempotencyKey } from '../lib/api.ts';
 import { exportToCsv } from '../lib/exportService.ts';
 import { CurrencyInput } from '../components/ui/CurrencyInput.tsx';
 import { FinancialBookSelector } from '../components/FinancialBookSelector.tsx';
@@ -144,16 +144,25 @@ export const FinancialYearCloseView: React.FC<FinancialYearCloseViewProps> = ({
   };
 
   // Submit Close for Review
+  const submitKeyRef = useRef<string | null>(null);
+  const approveKeyRef = useRef<string | null>(null);
+
   const handleSubmitClose = async () => {
-    if (!selectedCloseId) return;
+    if (!selectedCloseId || actionLoading) return;
     try {
       setActionLoading(true);
       setFeedback(null);
-      await fetchJson(`/api/closes/${selectedCloseId}/submit`, { method: 'POST' });
+      if (!submitKeyRef.current) submitKeyRef.current = createIdempotencyKey();
+      await fetchJson(`/api/closes/${selectedCloseId}/submit`, {
+        method: 'POST',
+        idempotencyKey: submitKeyRef.current,
+      });
+      submitKeyRef.current = null;
       setFeedback({ type: 'success', message: 'Close submitted for independent Checker sign-off.' });
       await loadCloses();
       await loadCloseDetails(selectedCloseId);
     } catch (err: any) {
+      if (err?.status === 409) submitKeyRef.current = null;
       setFeedback({ type: 'error', message: `Submit failed: ${err.message}` });
     } finally {
       setActionLoading(false);
@@ -162,15 +171,21 @@ export const FinancialYearCloseView: React.FC<FinancialYearCloseViewProps> = ({
 
   // Approve Close (Enforces Maker-Checker)
   const handleApproveClose = async () => {
-    if (!selectedCloseId) return;
+    if (!selectedCloseId || actionLoading) return;
     try {
       setActionLoading(true);
       setFeedback(null);
-      await fetchJson(`/api/closes/${selectedCloseId}/approve`, { method: 'POST' });
+      if (!approveKeyRef.current) approveKeyRef.current = createIdempotencyKey();
+      await fetchJson(`/api/closes/${selectedCloseId}/approve`, {
+        method: 'POST',
+        idempotencyKey: approveKeyRef.current,
+      });
+      approveKeyRef.current = null;
       setFeedback({ type: 'success', message: 'Financial Year Close approved and locked with SHA-256 snapshots and GL batch.' });
       await loadCloses();
       await loadCloseDetails(selectedCloseId);
     } catch (err: any) {
+      if (err?.status === 409) approveKeyRef.current = null;
       setFeedback({ type: 'error', message: err.message || 'Close approval failed.' });
     } finally {
       setActionLoading(false);
@@ -494,7 +509,7 @@ export const FinancialYearCloseView: React.FC<FinancialYearCloseViewProps> = ({
                         type="button"
                         onClick={handleSubmitClose}
                         disabled={actionLoading}
-                        className="px-3.5 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700 cursor-pointer"
+                        className="px-3.5 py-1.5 ap-btn-primary rounded-lg text-xs font-semibold cursor-pointer"
                       >
                         Submit for Checker Review &rarr;
                       </button>

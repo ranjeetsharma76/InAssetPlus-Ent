@@ -25,8 +25,18 @@ export interface FetchJsonOptions extends RequestInit {
   retryOnTransient?: number;
   /** Omit X-AssetPlus-Company-Id header for global/session/company-list discovery calls. */
   skipCompanyHeader?: boolean;
+  /** Optional Idempotency-Key header for mutation replay protection. */
+  idempotencyKey?: string;
   /** Called with the successful response before its body is read (e.g. to read paging headers). */
   onResponse?: (res: Response) => void;
+}
+
+/** Generate a fresh UUID-backed idempotency key for safe mutation retries. */
+export function createIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `idem_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
 }
 
 export class ApiRequestError extends Error {
@@ -117,6 +127,7 @@ export async function fetchJson<T>(url: string, options?: FetchJsonOptions): Pro
     timeoutMs = 15_000,
     retryOnTransient = 0,
     skipCompanyHeader = false,
+    idempotencyKey,
     onResponse,
     signal: callerSignal,
     ...fetchInit
@@ -140,6 +151,9 @@ export async function fetchJson<T>(url: string, options?: FetchJsonOptions): Pro
     }
     if (!skipCompanyHeader && inMemoryActiveCompanyId) {
       authHeaders['X-AssetPlus-Company-Id'] = String(inMemoryActiveCompanyId);
+    }
+    if (idempotencyKey) {
+      authHeaders['Idempotency-Key'] = idempotencyKey;
     }
 
     const controller = new AbortController();

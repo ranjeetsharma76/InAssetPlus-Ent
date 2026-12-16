@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Asset, BuybackEvaluation, DisposalType, User } from '../types/inasset.ts';
-import { fetchJson } from '../lib/api.ts';
+import { fetchJson, createIdempotencyKey } from '../lib/api.ts';
 import {
   Trash2,
   AlertTriangle,
@@ -72,6 +72,7 @@ export const DisposalModal: React.FC<DisposalModalProps> = ({
 }) => {
   // Hook declarations unconditionally at top per React 19 rules
   const [selectedAssetId, setSelectedAssetId] = useState<number | null>(asset?.id || null);
+  const disposalIdempotencyKeyRef = useRef<string | null>(null);
   const [disposalType, setDisposalType] = useState<DisposalType>(initialDisposalType);
   const [disposalDate, setDisposalDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [saleProceeds, setSaleProceeds] = useState<string>('0.00');
@@ -529,8 +530,12 @@ export const DisposalModal: React.FC<DisposalModalProps> = ({
             : calculatedOfferPrice.toFixed(2)
           : effectiveProceeds.toFixed(2);
 
+      if (!disposalIdempotencyKeyRef.current) {
+        disposalIdempotencyKeyRef.current = createIdempotencyKey();
+      }
       await fetchJson('/api/disposals', {
         method: 'POST',
+        idempotencyKey: disposalIdempotencyKeyRef.current,
         body: JSON.stringify({
           asset_id: activeAsset.id,
           disposal_type: disposalType,
@@ -552,9 +557,13 @@ export const DisposalModal: React.FC<DisposalModalProps> = ({
         }),
       });
 
+      disposalIdempotencyKeyRef.current = null;
       onSuccess(activeAsset.id);
       onClose();
     } catch (err: any) {
+      if (err?.status === 409) {
+        disposalIdempotencyKeyRef.current = null;
+      }
       setError(err.message || 'Failed to record asset disposal');
     } finally {
       setSubmitting(false);

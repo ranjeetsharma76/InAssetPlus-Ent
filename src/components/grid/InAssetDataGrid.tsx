@@ -14,6 +14,7 @@ import {
   buildCsvString,
 } from './gridEngine.ts';
 import { getActiveCompanyHeader } from '../../lib/api.ts';
+import { useDebouncedValue } from '../../lib/useDebouncedValue.ts';
 export type { ColumnDefinition, GridDensity, GridSavedView, GridBuiltInView };
 import {
   ArrowUpDown,
@@ -42,7 +43,7 @@ export interface ExtendedColumnDefinition<T = any> extends ColumnDefinition<T> {
   filterType?: 'text' | 'select' | 'numberRange' | 'dateRange';
   filterOptions?: { label: string; value: string }[];
   width?: number;
-  pinned?: 'left';
+  pinned?: 'left' | 'right';
 }
 
 export interface DataGridBulkAction<T = any> {
@@ -552,25 +553,37 @@ export function InAssetDataGrid<T extends Record<string, any>>({
     document.addEventListener('mouseup', handleMouseUp);
   };
 
-  // Ordered visible columns — pinned left columns are placed first in sticky order
+  // Ordered visible columns — pinned left first, regular middle, pinned right last
   const activeColumns = useMemo(() => {
     const visible = columnOrder
       .filter((id) => visibleColumnIds.includes(id))
       .map((id) => columns.find((c) => c.id === id))
       .filter(Boolean) as ExtendedColumnDefinition<T>[];
 
-    const pinnedSet = new Set(pinnedColumnIds);
-    const pinnedCols = visible.filter((c) => pinnedSet.has(c.id));
-    const regularCols = visible.filter((c) => !pinnedSet.has(c.id));
-    return [...pinnedCols, ...regularCols];
+    const rightPinnedSet = new Set(visible.filter((c) => c.pinned === 'right').map((c) => c.id));
+    const pinnedLeftSet = new Set(pinnedColumnIds.filter((id) => !rightPinnedSet.has(id)));
+    const pinnedCols = visible.filter((c) => pinnedLeftSet.has(c.id));
+    const rightPinnedCols = visible.filter((c) => rightPinnedSet.has(c.id));
+    const regularCols = visible.filter(
+      (c) => !pinnedLeftSet.has(c.id) && !rightPinnedSet.has(c.id)
+    );
+    return [...pinnedCols, ...regularCols, ...rightPinnedCols];
   }, [columnOrder, visibleColumnIds, pinnedColumnIds, columns]);
 
-  // Compute sticky left offsets for pinned columns (active at >=768px tablet/desktop)
+  // Compute sticky left & right offsets for pinned columns (active at >=768px tablet/desktop)
   const stickyMeta = useMemo(() => {
     if (!isTabletOrDesktop) {
-      return { leftOffsets: {} as Record<string, number>, lastPinnedId: null as string | null };
+      return {
+        leftOffsets: {} as Record<string, number>,
+        lastPinnedId: null as string | null,
+        rightOffsets: {} as Record<string, number>,
+        firstRightPinnedId: null as string | null,
+      };
     }
-    const pinnedSet = new Set(pinnedColumnIds);
+    const rightPinnedSet = new Set(
+      activeColumns.filter((c) => c.pinned === 'right').map((c) => c.id)
+    );
+    const pinnedSet = new Set(pinnedColumnIds.filter((id) => !rightPinnedSet.has(id)));
     const leftOffsets: Record<string, number> = {};
     let runningLeft = selectable ? 40 : 0;
     let lastPinnedId: string | null = null;
@@ -584,8 +597,24 @@ export function InAssetDataGrid<T extends Record<string, any>>({
       }
     });
 
-    return { leftOffsets, lastPinnedId };
+    const rightOffsets: Record<string, number> = {};
+    let runningRight = 0;
+    let firstRightPinnedId: string | null = null;
+    for (let i = activeColumns.length - 1; i >= 0; i--) {
+      const col = activeColumns[i];
+      if (rightPinnedSet.has(col.id)) {
+        rightOffsets[col.id] = runningRight;
+        const w = columnWidths[col.id] || col.width || col.minWidth || 140;
+        runningRight += w;
+        firstRightPinnedId = col.id;
+      }
+    }
+
+    return { leftOffsets, lastPinnedId, rightOffsets, firstRightPinnedId };
   }, [isTabletOrDesktop, activeColumns, pinnedColumnIds, columnWidths, selectable]);
+
+  const debouncedGlobalSearch = useDebouncedValue(globalSearch, 300);
+  const effectiveGlobalSearch = globalSearch === '' ? '' : debouncedGlobalSearch;
 
   // 7. Data Filtering, Search & Sorting via pure gridEngine
   const processedData = useMemo(() => {
@@ -593,11 +622,11 @@ export function InAssetDataGrid<T extends Record<string, any>>({
       data,
       columns,
       activeColumns,
-      globalSearch,
+      effectiveGlobalSearch,
       columnFilters
     );
     return applyGridSort(filtered, columns, sortField, sortDir);
-  }, [data, columns, activeColumns, globalSearch, columnFilters, sortField, sortDir]);
+  }, [data, columns, activeColumns, effectiveGlobalSearch, columnFilters, sortField, sortDir]);
 
   // Pagination calculation
   const totalRows = processedData.length;
@@ -1354,6 +1383,14 @@ export function InAssetDataGrid<T extends Record<string, any>>({
 
       {/* 2. Responsive Table Container */}
       <div className="ap-scroll-x w-full relative ap-table-scroll">
+        {loading && paginatedData.length > 0 && (
+          <div
+            aria-hidden="true"
+            className="sticky left-0 top-0 z-40 h-0.5 w-full overflow-hidden bg-[var(--ap-border)]"
+          >
+            <div className="h-full w-1/3 bg-[var(--ap-primary)] animate-pulse" />
+          </div>
+        )}
         <table className="w-full text-left border-collapse text-xs" aria-busy={loading}>
           <thead className="sticky top-0 z-20 select-none">
             <tr>
@@ -1381,8 +1418,11 @@ export function InAssetDataGrid<T extends Record<string, any>>({
 
               {activeColumns.map((col) => {
                 const isSorted = sortField === col.id;
-                const isPinned = stickyMeta.leftOffsets[col.id] !== undefined;
+                const isLeftPinned = stickyMeta.leftOffsets[col.id] !== undefined;
+                const isRightPinned = stickyMeta.rightOffsets[col.id] !== undefined;
+                const isPinned = isLeftPinned || isRightPinned;
                 const isLastPinned = stickyMeta.lastPinnedId === col.id;
+                const isFirstRightPinned = stickyMeta.firstRightPinnedId === col.id;
                 const widthStyle = columnWidths[col.id]
                   ? `${columnWidths[col.id]}px`
                   : col.width
@@ -1415,9 +1455,12 @@ export function InAssetDataGrid<T extends Record<string, any>>({
                     style={{
                       width: widthStyle,
                       minWidth: col.minWidth ? `${col.minWidth}px` : widthStyle,
-                      left: isPinned ? `${stickyMeta.leftOffsets[col.id]}px` : undefined,
+                      left: isLeftPinned ? `${stickyMeta.leftOffsets[col.id]}px` : undefined,
+                      right: isRightPinned ? `${stickyMeta.rightOffsets[col.id]}px` : undefined,
                       boxShadow: isLastPinned
                         ? '2px 0 4px -2px rgba(15, 23, 42, 0.14)'
+                        : isFirstRightPinned
+                        ? '-2px 0 6px -2px rgba(15, 23, 42, 0.14)'
                         : undefined,
                     }}
                   >
@@ -1479,7 +1522,11 @@ export function InAssetDataGrid<T extends Record<string, any>>({
             </tr>
           </thead>
 
-          <tbody className="divide-y ap-divider">
+          <tbody
+            className={`divide-y ap-divider transition-opacity duration-150 ${
+              loading && paginatedData.length > 0 ? 'opacity-60 pointer-events-none' : ''
+            }`}
+          >
             {loading && paginatedData.length === 0 ? (
               Array.from({ length: Math.min(currentPageSize, 8) }).map((_, rIdx) => (
                 <tr key={`skeleton-${rIdx}`} className={skeletonRowHeight}>
@@ -1572,8 +1619,11 @@ export function InAssetDataGrid<T extends Record<string, any>>({
                     )}
 
                     {activeColumns.map((col) => {
-                      const isPinned = stickyMeta.leftOffsets[col.id] !== undefined;
+                      const isLeftPinned = stickyMeta.leftOffsets[col.id] !== undefined;
+                      const isRightPinned = stickyMeta.rightOffsets[col.id] !== undefined;
+                      const isPinned = isLeftPinned || isRightPinned;
                       const isLastPinned = stickyMeta.lastPinnedId === col.id;
+                      const isFirstRightPinned = stickyMeta.firstRightPinnedId === col.id;
                       const alignClass =
                         col.align === 'right'
                           ? 'text-right tabular-nums'
@@ -1587,12 +1637,19 @@ export function InAssetDataGrid<T extends Record<string, any>>({
                           style={
                             isPinned
                               ? {
-                                  left: `${stickyMeta.leftOffsets[col.id]}px`,
+                                  left: isLeftPinned
+                                    ? `${stickyMeta.leftOffsets[col.id]}px`
+                                    : undefined,
+                                  right: isRightPinned
+                                    ? `${stickyMeta.rightOffsets[col.id]}px`
+                                    : undefined,
                                   backgroundColor: isSelected
                                     ? 'var(--ap-primary-soft)'
                                     : 'var(--ap-surface)',
                                   boxShadow: isLastPinned
                                     ? '2px 0 4px -2px rgba(15, 23, 42, 0.12)'
+                                    : isFirstRightPinned
+                                    ? '-2px 0 6px -2px rgba(15, 23, 42, 0.12)'
                                     : undefined,
                                 }
                               : undefined

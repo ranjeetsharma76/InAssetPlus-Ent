@@ -62,6 +62,19 @@ export function registerAssetPart3(app: Express) {
 
       const now = new Date().toISOString();
       const body = req.body || {};
+      const rawExpectedUpdatedAt =
+        body.expected_updated_at !== undefined && body.expected_updated_at !== null
+          ? String(body.expected_updated_at).trim()
+          : req.header('if-unmodified-since')
+          ? String(req.header('if-unmodified-since')).trim()
+          : '';
+      const expectedUpdatedAt = rawExpectedUpdatedAt || null;
+      if (expectedUpdatedAt && String(existing.updated_at || '') !== expectedUpdatedAt) {
+        return res.status(409).json({
+          error:
+            'Conflict: This asset was modified by another user or session since you opened it. Reload before saving.',
+        });
+      }
 
       const cleanOptStr = (val: any, fallback: any) => {
         if (val === undefined) return fallback;
@@ -316,58 +329,78 @@ export function registerAssetPart3(app: Express) {
       const locationChanged = (current_location_text || null) !== (existing.current_location_text || null);
 
       await activeDb.withTransaction(async (tx) => {
-        await tx.execute(
-          `UPDATE assets SET
-             asset_domain = ?, asset_tag = ?, name = ?, description = ?, category_id = ?, asset_class_id = ?, serial_number = ?,
-             manufacturer = ?, model = ?, hostname = ?, site_id = ?, department_id = ?,
-             acquisition_vendor_id = ?, amc_vendor_id = ?, purchase_order_number = ?, ownership_type = ?,
-             acquisition_date = ?, acquisition_cost = ?,
-             condition_code = ?, status = ?, warranty_start_date = ?, warranty_end_date = ?,
-             amc_start_date = ?, amc_end_date = ?, amc_cost = ?, operational_useful_life_months = ?,
-             current_location_text = ?, notes = ?,
-             hsn_code = ?, itc_eligibility = ?, itc_claimed_amount = ?, gst_rate_pct = ?, shift_mode = ?, residual_justification = ?,
-             updated_at = ?, updated_by_user_id = ?
-           WHERE id = ?`,
-          [
-            nextAssetDomain,
-            asset_tag,
-            name,
-            description,
-            category_id,
-            asset_class_id,
-            serial_number,
-            manufacturer,
-            model,
-            hostname,
-            site_id,
-            department_id,
-            acquisition_vendor_id,
-            amc_vendor_id,
-            purchase_order_number,
-            ownership_type,
-            acquisition_date,
-            acquisition_cost,
-            condition_code,
-            status,
-            warranty_start_date,
-            warranty_end_date,
-            amc_start_date,
-            amc_end_date,
-            amc_cost,
-            operational_useful_life_months,
-            current_location_text,
-            notes,
-            hsn_code,
-            itc_eligibility,
-            itc_claimed_amount,
-            gst_rate_pct,
-            shift_mode,
-            residual_justification,
-            now,
-            currentUser.id,
-            assetId,
-          ]
-        );
+        const updateSql = expectedUpdatedAt
+          ? `UPDATE assets SET
+               asset_domain = ?, asset_tag = ?, name = ?, description = ?, category_id = ?, asset_class_id = ?, serial_number = ?,
+               manufacturer = ?, model = ?, hostname = ?, site_id = ?, department_id = ?,
+               acquisition_vendor_id = ?, amc_vendor_id = ?, purchase_order_number = ?, ownership_type = ?,
+               acquisition_date = ?, acquisition_cost = ?,
+               condition_code = ?, status = ?, warranty_start_date = ?, warranty_end_date = ?,
+               amc_start_date = ?, amc_end_date = ?, amc_cost = ?, operational_useful_life_months = ?,
+               current_location_text = ?, notes = ?,
+               hsn_code = ?, itc_eligibility = ?, itc_claimed_amount = ?, gst_rate_pct = ?, shift_mode = ?, residual_justification = ?,
+               updated_at = ?, updated_by_user_id = ?
+             WHERE id = ? AND updated_at = ?`
+          : `UPDATE assets SET
+               asset_domain = ?, asset_tag = ?, name = ?, description = ?, category_id = ?, asset_class_id = ?, serial_number = ?,
+               manufacturer = ?, model = ?, hostname = ?, site_id = ?, department_id = ?,
+               acquisition_vendor_id = ?, amc_vendor_id = ?, purchase_order_number = ?, ownership_type = ?,
+               acquisition_date = ?, acquisition_cost = ?,
+               condition_code = ?, status = ?, warranty_start_date = ?, warranty_end_date = ?,
+               amc_start_date = ?, amc_end_date = ?, amc_cost = ?, operational_useful_life_months = ?,
+               current_location_text = ?, notes = ?,
+               hsn_code = ?, itc_eligibility = ?, itc_claimed_amount = ?, gst_rate_pct = ?, shift_mode = ?, residual_justification = ?,
+               updated_at = ?, updated_by_user_id = ?
+             WHERE id = ?`;
+        const updateParams = [
+          nextAssetDomain,
+          asset_tag,
+          name,
+          description,
+          category_id,
+          asset_class_id,
+          serial_number,
+          manufacturer,
+          model,
+          hostname,
+          site_id,
+          department_id,
+          acquisition_vendor_id,
+          amc_vendor_id,
+          purchase_order_number,
+          ownership_type,
+          acquisition_date,
+          acquisition_cost,
+          condition_code,
+          status,
+          warranty_start_date,
+          warranty_end_date,
+          amc_start_date,
+          amc_end_date,
+          amc_cost,
+          operational_useful_life_months,
+          current_location_text,
+          notes,
+          hsn_code,
+          itc_eligibility,
+          itc_claimed_amount,
+          gst_rate_pct,
+          shift_mode,
+          residual_justification,
+          now,
+          currentUser.id,
+          assetId,
+        ];
+        if (expectedUpdatedAt) {
+          updateParams.push(expectedUpdatedAt);
+        }
+        const upd = await tx.execute(updateSql, updateParams);
+        if (expectedUpdatedAt && Number(upd.rowsAffected) !== 1) {
+          throw new HttpError(
+            409,
+            'Conflict: Asset was updated concurrently by another user or session. Reload before saving.'
+          );
+        }
 
         if (siteChanged || locationChanged) {
           await tx.execute(

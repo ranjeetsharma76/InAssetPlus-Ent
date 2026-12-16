@@ -7,7 +7,7 @@ export interface GridColumnSpec<T = any> {
   filterType?: GridColumnFilterType;
   accessor?: (row: T) => any;
   defaultVisible?: boolean;
-  pinned?: 'left';
+  pinned?: 'left' | 'right';
   width?: number;
   minWidth?: number;
 }

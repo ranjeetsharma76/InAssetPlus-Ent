@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Asset, Employee } from '../types/inasset.ts';
 import { X, ArrowRightLeft, CheckCircle2, AlertTriangle } from 'lucide-react';
-import { fetchJson } from '../lib/api.ts';
+import { fetchJson, createIdempotencyKey } from '../lib/api.ts';
 
 interface CustodyModalProps {
   isOpen: boolean;
@@ -27,6 +27,7 @@ export const CustodyModal: React.FC<CustodyModalProps> = ({
   const [acknowledged, setAcknowledged] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const custodyIdempotencyKeyRef = useRef<string | null>(null);
 
   // Sync eventType and reset form with asset initial assignment
   React.useEffect(() => {
@@ -59,8 +60,12 @@ export const CustodyModal: React.FC<CustodyModalProps> = ({
 
     try {
       setLoading(true);
+      if (!custodyIdempotencyKeyRef.current) {
+        custodyIdempotencyKeyRef.current = createIdempotencyKey();
+      }
       await fetchJson(`/api/assets/${asset.id}/custody`, {
         method: 'POST',
+        idempotencyKey: custodyIdempotencyKeyRef.current,
         body: JSON.stringify({
           event_type: eventType,
           to_employee_id: toEmployeeId ? Number(toEmployeeId) : null,
@@ -71,9 +76,13 @@ export const CustodyModal: React.FC<CustodyModalProps> = ({
         }),
       });
 
+      custodyIdempotencyKeyRef.current = null;
       onSuccess();
       onClose();
     } catch (err: any) {
+      if (err?.status === 409) {
+        custodyIdempotencyKeyRef.current = null;
+      }
       setError(err.message || 'Custody action failed');
     } finally {
       setLoading(false);

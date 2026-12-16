@@ -1093,7 +1093,7 @@ export const EnterpriseBreadcrumbBar: React.FC<EnterpriseBreadcrumbBarProps> = (
   return (
     <nav
       aria-label="Breadcrumb"
-      className="ap-surface border-b px-3 sm:px-6 lg:px-8 h-9 flex items-center justify-between gap-2 sm:gap-4 text-xs shrink-0"
+      className="ap-breadcrumb-bar print:hidden ap-surface border-b px-3 sm:px-6 lg:px-8 h-9 flex items-center justify-between gap-2 sm:gap-4 text-xs shrink-0"
     >
       <ol className="flex items-center gap-1.5 min-w-0 overflow-x-auto ap-no-scrollbar whitespace-nowrap">
         {items.map((item, idx) => {

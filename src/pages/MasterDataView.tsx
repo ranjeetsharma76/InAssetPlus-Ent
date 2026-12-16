@@ -51,6 +51,7 @@ import {
   MasterDeleteModal,
   MasterEntityType,
   DeleteTargetItem,
+  CompanyDeleteStepUpMethod,
 } from '../components/masterdata/MasterDeleteModal.tsx';
 import { EnterpriseMasterGovernancePanel } from '../components/master/EnterpriseMasterGovernancePanel.tsx';
 import { sanitizeSafeWebsiteUrl } from '../../shared/urlSafety.ts';
@@ -165,6 +166,9 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
   const [isLoadingDependencies, setIsLoadingDependencies] = useState(false);
   const [deleteMode, setDeleteMode] = useState<'soft' | 'force'>('soft');
   const [isExecutingDelete, setIsExecutingDelete] = useState(false);
+  const [deleteStepUpMethod, setDeleteStepUpMethod] = useState<CompanyDeleteStepUpMethod>('TOTP');
+  const [deleteStepUpValue, setDeleteStepUpValue] = useState('');
+  const [deleteModalError, setDeleteModalError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Toggles to view active vs archived entities per module
@@ -1207,6 +1211,8 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
     setItemDependencies(null);
     setIsLoadingDependencies(true);
     setDeleteMode('soft');
+    setDeleteStepUpValue('');
+    setDeleteModalError(null);
 
     const endpointMap: Record<MasterEntityType, string> = {
       company: `/api/master/companies/${item.id}/dependencies`,
@@ -1217,7 +1223,17 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
     };
 
     try {
-      const depData = await fetchJson<any>(endpointMap[type]);
+      const [depData, mfaStatus] = await Promise.all([
+        fetchJson<any>(endpointMap[type]),
+        type === 'company'
+          ? fetchJson<{ enabled?: boolean; eligible?: boolean }>('/api/auth/mfa/status').catch(() => null)
+          : Promise.resolve(null),
+      ]);
+      if (type === 'company') {
+        if (mfaStatus?.enabled) setDeleteStepUpMethod('TOTP');
+        else if (mfaStatus && mfaStatus.eligible === false) setDeleteStepUpMethod('ENTITY_CODE');
+        else setDeleteStepUpMethod('PASSWORD');
+      }
       setItemDependencies(depData.dependencies || {});
       if (!depData.hasAssets && !depData.hasDependencies) {
         setDeleteMode('force');
@@ -1236,6 +1252,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
     if (!deleteTarget) return;
     try {
       setIsExecutingDelete(true);
+      setDeleteModalError(null);
       const deleteEndpointMap: Record<MasterEntityType, string> = {
         company: `/api/master/companies/${deleteTarget.id}?mode=${deleteMode}`,
         employee: `/api/master/employees/${deleteTarget.id}?mode=${deleteMode}`,
@@ -1244,15 +1261,41 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
         vendor: `/api/master/vendors/${deleteTarget.id}?mode=${deleteMode}`,
       };
 
+      const stepUpPayload =
+        deleteTarget.type === 'company'
+          ? {
+              step_up_code: deleteStepUpMethod === 'TOTP' ? deleteStepUpValue.trim() : undefined,
+              step_up_password: deleteStepUpMethod === 'PASSWORD' ? deleteStepUpValue : undefined,
+              step_up_confirm_code:
+                deleteStepUpMethod === 'ENTITY_CODE' ? deleteStepUpValue.trim() : undefined,
+            }
+          : undefined;
+      const stepUpHeaders: Record<string, string> = {};
+      if (stepUpPayload?.step_up_code) stepUpHeaders['X-StepUp-Code'] = stepUpPayload.step_up_code;
+      if (stepUpPayload?.step_up_password) {
+        stepUpHeaders['X-StepUp-Password'] = stepUpPayload.step_up_password;
+      }
+      if (stepUpPayload?.step_up_confirm_code) {
+        stepUpHeaders['X-StepUp-Confirm'] = stepUpPayload.step_up_confirm_code;
+      }
+
       const res = await fetchJson<any>(deleteEndpointMap[deleteTarget.type], {
         method: 'DELETE',
+        headers: stepUpHeaders,
+        body: stepUpPayload ? JSON.stringify(stepUpPayload) : undefined,
       });
       setActionNotice({ type: 'success', message: res.message || `${deleteTarget.name} processed successfully.` });
       setDeleteTarget(null);
+      setDeleteStepUpValue('');
+      setDeleteModalError(null);
       await onRefreshMasterData();
       await refreshAllMasterLists();
     } catch (err: any) {
-      setActionNotice({ type: 'error', message: err.message || 'Operation failed' });
+      if (deleteTarget.type === 'company') {
+        setDeleteModalError(err.message || 'Verification failed');
+      } else {
+        setActionNotice({ type: 'error', message: err.message || 'Operation failed' });
+      }
     } finally {
       setIsExecutingDelete(false);
     }
@@ -2155,7 +2198,15 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
         deleteMode={deleteMode}
         isExecutingDelete={isExecutingDelete}
         onChangeDeleteMode={setDeleteMode}
-        onClose={() => setDeleteTarget(null)}
+        stepUpMethod={deleteStepUpMethod}
+        stepUpValue={deleteStepUpValue}
+        onChangeStepUpValue={setDeleteStepUpValue}
+        deleteError={deleteModalError}
+        onClose={() => {
+          setDeleteTarget(null);
+          setDeleteStepUpValue('');
+          setDeleteModalError(null);
+        }}
         onExecuteDelete={handleExecuteDelete}
       />
 

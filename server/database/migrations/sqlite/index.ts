@@ -27,6 +27,7 @@ import { m_2026_12_011_audit_a03_local_account_mfa } from './2026_12_011_audit_a
 import { m_2026_12_012_access_recovery_password_reset_tickets } from './2026_12_012_access_recovery_password_reset_tickets.ts';
 import { m_2026_12_013_audit_a10_exact_money_columns } from './2026_12_013_audit_a10_exact_money_columns.ts';
 import { m_2026_12_014_audit_a07_shared_rate_limit_store } from './2026_12_014_audit_a07_shared_rate_limit_store.ts';
+import { m_2026_12_015_idempotency_keys } from './2026_12_015_idempotency_keys.ts';
 
 export const SQLITE_MIGRATIONS: SchemaMigrationDefinition[] = [
   m_2026_01_001_baseline_inasset_core_and_itam_eam,
@@ -55,4 +56,5 @@ export const SQLITE_MIGRATIONS: SchemaMigrationDefinition[] = [
   m_2026_12_012_access_recovery_password_reset_tickets,
   m_2026_12_013_audit_a10_exact_money_columns,
   m_2026_12_014_audit_a07_shared_rate_limit_store,
+  m_2026_12_015_idempotency_keys,
 ];

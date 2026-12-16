@@ -454,6 +454,12 @@ body {
 }
 
 @media print {
+  .ap-app-shell,
+  .ap-main-content {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
   .ap-table-scroll {
     min-height: 0;
     overflow: visible;
@@ -467,7 +473,7 @@ body {
     background-color: #ffffff !important;
     color: #0f172a !important;
   }
-  header, aside, nav, .print\:hidden {
+  header, aside, nav, .ap-breadcrumb-bar, .print\:hidden {
     display: none !important;
   }
   .printable-asset-card {

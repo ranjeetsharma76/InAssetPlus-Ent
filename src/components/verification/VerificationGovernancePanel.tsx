@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { fetchJson } from '../../lib/api.ts';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { fetchJson, createIdempotencyKey } from '../../lib/api.ts';
 import { Asset, VerificationCampaign } from '../../types/inasset.ts';
 import {
   ScanBarcode,
@@ -61,6 +61,8 @@ export const VerificationGovernancePanel: React.FC<VerificationGovernancePanelPr
   const [overrideMakerChecker, setOverrideMakerChecker] = useState(false);
   const [overrideReason, setOverrideReason] = useState('');
   const [signoffCert, setSignoffCert] = useState<any | null>(null);
+  const [signoffBusy, setSignoffBusy] = useState(false);
+  const signoffIdempotencyKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (selectedCampaign?.id && !activeCampaignId) {
@@ -173,10 +175,15 @@ export const VerificationGovernancePanel: React.FC<VerificationGovernancePanelPr
 
   const handleSignoff = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeCampaignId) return;
+    if (!activeCampaignId || signoffBusy) return;
     try {
+      setSignoffBusy(true);
+      if (!signoffIdempotencyKeyRef.current) {
+        signoffIdempotencyKeyRef.current = createIdempotencyKey();
+      }
       const res = await fetchJson<any>(`/api/verification/campaigns/${activeCampaignId}/signoff`, {
         method: 'POST',
+        idempotencyKey: signoffIdempotencyKeyRef.current,
         body: JSON.stringify({
           signoff_notes: signoffNotes || 'Statutory physical verification sign-off completed.',
           allow_variance_signoff: allowVarianceSignoff,
@@ -184,11 +191,17 @@ export const VerificationGovernancePanel: React.FC<VerificationGovernancePanelPr
           override_reason: overrideReason || undefined,
         }),
       });
+      signoffIdempotencyKeyRef.current = null;
       setSignoffCert(res);
       setBanner({ type: 'ok', text: `Campaign signed off & closed. SHA-256 certificate generated.` });
       onCampaignChanged();
     } catch (err: any) {
+      if (err?.status === 409) {
+        signoffIdempotencyKeyRef.current = null;
+      }
       setBanner({ type: 'err', text: err?.message || 'Campaign sign-off failed' });
+    } finally {
+      setSignoffBusy(false);
     }
   };
 
@@ -357,10 +370,10 @@ export const VerificationGovernancePanel: React.FC<VerificationGovernancePanelPr
             {canMutate && (
               <button
                 type="submit"
-                disabled={!activeCampaignId || currentCampaign?.status === 'COMPLETED'}
+                disabled={!activeCampaignId || signoffBusy || currentCampaign?.status === 'COMPLETED'}
                 className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold cursor-pointer"
               >
-                Close &amp; Certify Campaign
+                {signoffBusy ? 'Signing off...' : 'Close & Certify Campaign'}
               </button>
             )}
           </div>

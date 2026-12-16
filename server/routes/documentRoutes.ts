@@ -301,6 +301,7 @@ export function registerDocumentRoutes(app: Express) {
           [docId]
         );
         if (blobRow && blobRow.blob_content) {
+          res.setHeader('Cache-Control', 'private, no-store');
           res.setHeader('X-Content-Type-Options', 'nosniff');
           res.setHeader('Content-Type', resolveServedContentType(doc.storage_key));
           res.setHeader('Content-Disposition', `attachment; filename="${safeDownloadName}"`);
@@ -321,6 +322,8 @@ export function registerDocumentRoutes(app: Express) {
         });
       }
 
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Content-Type', resolveServedContentType(doc.storage_key));
       res.setHeader('Content-Disposition', `attachment; filename="${safeDownloadName}"`);
       res.sendFile(filePath);

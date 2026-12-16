@@ -29,7 +29,10 @@ import {
   requirePermission,
 } from './server/middleware/authMiddleware.ts';
 import { apiRbacGuard } from './server/rbac/routeAuthorizationRegistry.ts';
-import { registerSecurityMiddleware } from './server/middleware/securityHeadersAndRateLimit.ts';
+import {
+  registerSecurityMiddleware,
+  createDataExportRateLimitMiddleware,
+} from './server/middleware/securityHeadersAndRateLimit.ts';
 import {
   createRestoreLockMiddleware,
   waitForSchedulersToDrain,
@@ -302,6 +305,7 @@ export function createApp() {
   app.use(sessionHydrationMiddleware);
   app.use('/api', apiAuthGuard);
   app.use('/api', apiRbacGuard);
+  app.use('/api', createDataExportRateLimitMiddleware());
 
   // 5. Register Modular Domain API Routers
   registerProvisioningRoutes(app);

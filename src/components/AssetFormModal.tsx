@@ -85,6 +85,9 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
   const serialNumberInputRef = useRef<HTMLInputElement | null>(null);
   const [scannerTargetField, setScannerTargetField] = useState<'tag' | 'serial' | null>(null);
   const [scanHint, setScanHint] = useState<string | null>(null);
+  const [expectedUpdatedAt, setExpectedUpdatedAt] = useState<string | null>(
+    initialAsset?.updated_at || null
+  );
 
   // Top-level Company
   const [companyId, setCompanyId] = useState<number>(
@@ -332,6 +335,9 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
           }
           if (res?.asset?.acquisition_cost !== undefined && res?.asset?.acquisition_cost !== null) {
             setAcquisitionCost(String(res.asset.acquisition_cost));
+          }
+          if (res?.asset?.updated_at) {
+            setExpectedUpdatedAt(String(res.asset.updated_at));
           }
           if (res?.activeProfile) {
             const p = res.activeProfile;
@@ -607,6 +613,9 @@ export const AssetFormModal: React.FC<AssetFormModalProps> = ({
 
       if (isEdit && initialAsset) {
         payload.reason = editReason.trim() || 'Asset master updated via Asset Register';
+        if (expectedUpdatedAt || initialAsset.updated_at) {
+          payload.expected_updated_at = expectedUpdatedAt || initialAsset.updated_at;
+        }
         await fetchJson(`/api/assets/${initialAsset.id}`, {
           method: 'PUT',
           body: JSON.stringify(payload),

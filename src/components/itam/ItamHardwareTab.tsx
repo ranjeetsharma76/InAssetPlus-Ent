@@ -726,6 +726,7 @@ export const ItamHardwareTab: React.FC<ItamHardwareTabProps> = ({
         minWidth: 205,
         sortable: false,
         align: 'center',
+        pinned: 'right',
         cell: (asset) => (
           <div className="flex items-center justify-center gap-1" onClick={(e) => e.stopPropagation()}>
             <button
@@ -834,7 +835,7 @@ export const ItamHardwareTab: React.FC<ItamHardwareTabProps> = ({
           canMutate ? (
             <button
               onClick={onOpenRegisterModal}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-bold text-xs shadow-xs cursor-pointer"
+              className="flex items-center gap-1.5 px-3.5 py-2 ap-btn-primary rounded-lg transition font-bold text-xs shadow-xs cursor-pointer"
             >
               <PlusCircle className="w-4 h-4" />
               <span>Register IT Asset</span>
@@ -870,7 +871,7 @@ export const ItamHardwareTab: React.FC<ItamHardwareTabProps> = ({
               onClick={() => setStockSubFilter(sub)}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
                 stockSubFilter === sub
-                  ? 'bg-blue-600 text-white shadow-2xs'
+                  ? 'ap-btn-primary shadow-2xs'
                   : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
               }`}
             >
@@ -1079,7 +1080,7 @@ export const ItamHardwareTab: React.FC<ItamHardwareTabProps> = ({
                   <button
                     type="submit"
                     disabled={saving}
-                    className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold cursor-pointer shadow-xs transition disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg ap-btn-primary font-bold cursor-pointer shadow-xs transition disabled:opacity-50"
                   >
                     <Save className="w-3.5 h-3.5" />
                     <span>{saving ? 'Saving...' : 'Save HAM Telemetry'}</span>

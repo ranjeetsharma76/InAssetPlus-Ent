@@ -14,6 +14,7 @@ import { requireAuth } from '../../middleware/authMiddleware.ts';
 import {
   escapeCsv,
   appendAutoSizedExcelSheet,
+  recordDataExportAuditEvent,
   sendExcelWorkbook,
   sendCsvFile,
 } from '../../utils/exportHelpers.ts';
@@ -512,9 +513,15 @@ export function registerFinancialPart3(app: Express) {
 
       const raw = await workbook.xlsx.writeBuffer();
       const buffer = Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer);
+      const packFilename = `AssetPlus_Statutory_Audit_Pack_${asOf}.xlsx`;
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      res.setHeader('Content-Disposition', `attachment; filename="AssetPlus_Statutory_Audit_Pack_${asOf}.xlsx"`);
+      res.setHeader('Content-Disposition', `attachment; filename="${packFilename}"`);
+      await recordDataExportAuditEvent(req, {
+        format: 'XLSX',
+        filename: packFilename,
+        rowCount: registerData.rows.length,
+      });
       res.send(buffer);
     } catch (err) {
       return handleRouteError(res, err, 'Failed to export statutory compliance pack');

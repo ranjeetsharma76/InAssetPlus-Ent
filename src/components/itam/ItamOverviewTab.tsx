@@ -413,7 +413,7 @@ export const ItamOverviewTab: React.FC<ItamOverviewTabProps> = ({
             {canMutate && (
               <button
                 onClick={onOpenRegisterModal}
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-semibold text-xs shadow-xs cursor-pointer"
+                className="flex items-center gap-1.5 px-3.5 py-2 ap-btn-primary rounded-lg transition font-semibold text-xs shadow-xs cursor-pointer"
               >
                 <PlusCircle className="w-4 h-4" />
                 <span>Register IT Asset</span>

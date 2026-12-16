@@ -162,7 +162,7 @@ export const CmdbTopologyGraph: React.FC<CmdbTopologyGraphProps> = ({ links, har
               onClick={() => setSelectedAssetId(node.id)}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] border transition cursor-pointer ${
                 isSelected
-                  ? 'bg-blue-600 text-white border-blue-600 font-bold shadow-xs'
+                  ? 'ap-btn-primary font-bold shadow-xs'
                   : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-blue-400'
               }`}
             >
@@ -218,7 +218,7 @@ export const CmdbTopologyGraph: React.FC<CmdbTopologyGraphProps> = ({ links, har
 
           {/* Center: Focal Node */}
           <div className="rounded-xl border-2 border-blue-500 bg-blue-50/40 dark:bg-blue-950/30 p-4 flex flex-col justify-center items-center text-center space-y-2">
-            <div className="w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center shadow-xs">
+            <div className="w-9 h-9 rounded-full ap-btn-primary flex items-center justify-center shadow-xs">
               <Layers className="w-4 h-4" />
             </div>
             <div className="font-mono text-xs font-extrabold text-blue-700 dark:text-blue-300">

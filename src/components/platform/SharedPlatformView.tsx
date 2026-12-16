@@ -568,11 +568,9 @@ export const SharedPlatformView: React.FC<SharedPlatformViewProps> = ({
       : 'Unified Contracts & AMCs';
 
   const primaryBtnClass =
-    domainFilter === 'ITAM'
-      ? 'bg-blue-600 hover:bg-blue-700'
-      : domainFilter === 'EAM'
-      ? 'bg-amber-600 hover:bg-amber-700'
-      : 'bg-indigo-600 hover:bg-indigo-700';
+    domainFilter === 'EAM'
+      ? 'bg-amber-600 hover:bg-amber-700 text-white'
+      : 'ap-btn-primary';
 
   const handleExportContracts = () => {
     exportToCsv({
