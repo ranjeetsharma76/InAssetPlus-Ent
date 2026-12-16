@@ -92,7 +92,7 @@ export const AdminWorkspace: React.FC<AdminWorkspaceProps> = ({
   edition,
 }) => {
   return (
-    <Suspense fallback={<WorkspaceLoader label="Loading Governance module..." />}>
+    <Suspense fallback={<WorkspaceLoader label="Loading Governance module..." reserveContentSpace />}>
       {onNavigateTab && ADMINISTRATION_GROUP_TABS.has(currentTab) && (
         <WorkspaceModuleTabs
           moduleId="administration"

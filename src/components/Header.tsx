@@ -23,6 +23,7 @@ interface HeaderProps {
   onToggleTheme?: () => void;
   onLogout?: () => void;
   onToggleSidebar?: () => void;
+  isMobileSidebarOpen?: boolean;
   onOpenPreferences?: () => void;
   onOpenSecurity?: () => void;
   onOpenSelfService?: () => void;
@@ -50,6 +51,7 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleTheme,
   onLogout = () => {},
   onToggleSidebar,
+  isMobileSidebarOpen,
   onOpenPreferences,
   onOpenSecurity,
   onOpenSelfService,
@@ -77,6 +79,7 @@ export const Header: React.FC<HeaderProps> = ({
       onToggleTheme={onToggleTheme}
       onLogout={onLogout}
       onToggleSidebar={onToggleSidebar}
+      isMobileSidebarOpen={isMobileSidebarOpen}
       onOpenPreferences={onOpenPreferences}
       onOpenSecurity={onOpenSecurity}
       onOpenSelfService={onOpenSelfService}

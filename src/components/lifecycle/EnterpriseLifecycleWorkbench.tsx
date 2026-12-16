@@ -417,7 +417,7 @@ export const EnterpriseLifecycleWorkbench: React.FC<EnterpriseLifecycleWorkbench
             </div>
           </form>
 
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl ap-table-scroll">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300">
                 <tr>
@@ -640,7 +640,7 @@ export const EnterpriseLifecycleWorkbench: React.FC<EnterpriseLifecycleWorkbench
             </div>
           </form>
 
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl ap-table-scroll">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800">
                 <tr>
@@ -755,7 +755,7 @@ export const EnterpriseLifecycleWorkbench: React.FC<EnterpriseLifecycleWorkbench
             </div>
           </form>
 
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl ap-table-scroll">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800">
                 <tr>
@@ -821,7 +821,7 @@ export const EnterpriseLifecycleWorkbench: React.FC<EnterpriseLifecycleWorkbench
 
       {/* 4. STAGE-2 IMPORT BATCH GOVERNANCE LEDGER */}
       {activeTab === 'import-batches' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl ap-table-scroll">
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800">
               <tr>

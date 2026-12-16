@@ -958,7 +958,7 @@ export const BudgetForecastView: React.FC<BudgetForecastViewProps> = ({
       )}
 
       {/* 4 Executive KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="ap-kpi-grid gap-4">
         {/* KPI 1: Total Forecast vs Approved Budget */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-2xs">
           <div className="flex items-center justify-between">

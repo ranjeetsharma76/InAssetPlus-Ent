@@ -401,7 +401,7 @@ export const ItamGovernanceOperationsTab: React.FC<ItamGovernanceOperationsTabPr
 
       {/* Executive KPI Strip */}
       {summary && (
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="ap-kpi-grid gap-3">
           <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
             <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
               Entitlement Spend
@@ -622,7 +622,7 @@ export const ItamGovernanceOperationsTab: React.FC<ItamGovernanceOperationsTabPr
                 </div>
               )}
 
-              <div className="overflow-x-auto">
+              <div className="ap-table-scroll">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 uppercase text-[10px]">
                     <tr>
@@ -784,7 +784,7 @@ export const ItamGovernanceOperationsTab: React.FC<ItamGovernanceOperationsTabPr
             <div className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200 mb-3">
               Recent Discovery & Drift Runs
             </div>
-            <div className="overflow-x-auto">
+            <div className="ap-table-scroll">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 uppercase text-[10px]">
                   <tr>
@@ -908,7 +908,7 @@ export const ItamGovernanceOperationsTab: React.FC<ItamGovernanceOperationsTabPr
             <div className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200 mb-3">
               Active CMDB Asset Relationships
             </div>
-            <div className="overflow-x-auto">
+            <div className="ap-table-scroll">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 uppercase text-[10px]">
                   <tr>
@@ -1024,7 +1024,7 @@ export const ItamGovernanceOperationsTab: React.FC<ItamGovernanceOperationsTabPr
             <div className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200 mb-3">
               Employee Onboarding & Offboarding Queue
             </div>
-            <div className="overflow-x-auto">
+            <div className="ap-table-scroll">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 uppercase text-[10px]">
                   <tr>
@@ -1150,7 +1150,7 @@ export const ItamGovernanceOperationsTab: React.FC<ItamGovernanceOperationsTabPr
               <Activity className="w-4 h-4 text-blue-500" />
               Active & Historical IT Incidents
             </div>
-            <div className="overflow-x-auto">
+            <div className="ap-table-scroll">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 uppercase text-[10px]">
                   <tr>

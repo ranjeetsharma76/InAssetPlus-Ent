@@ -1337,7 +1337,7 @@ export const AssetDetailView: React.FC<AssetDetailViewProps> = ({
               subtitle="Capitalization additions, impairments, and revaluations affecting Net Book Value"
               padded={false}
             >
-              <div className="overflow-x-auto">
+              <div className="ap-table-scroll">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr>
@@ -1636,7 +1636,7 @@ export const AssetDetailView: React.FC<AssetDetailViewProps> = ({
                 >
                   View month-by-month breakdown ({activeCalc?.monthlySchedule?.length || 0} periods)
                 </summary>
-                <div className="max-h-80 overflow-y-auto border ap-divider rounded-lg ap-surface">
+                <div className="max-h-80 overflow-y-auto border ap-divider rounded-lg ap-surface ap-table-scroll">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead className="sticky top-0 z-10">
                       <tr>
@@ -1850,7 +1850,7 @@ export const AssetDetailView: React.FC<AssetDetailViewProps> = ({
                 icon={ClipboardCheck}
               />
             ) : (
-              <div className="overflow-x-auto">
+              <div className="ap-table-scroll">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr>

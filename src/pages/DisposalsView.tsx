@@ -461,7 +461,7 @@ export const DisposalsView: React.FC<DisposalsViewProps> = ({
 
       {/* KPI Cards Summary Strip */}
       {summary && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="ap-kpi-grid gap-4">
           <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Retired Assets</span>
@@ -688,7 +688,7 @@ export const DisposalsView: React.FC<DisposalsViewProps> = ({
                   <div className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                     Multi-Book Disposal Accounting ({selectedDisposal.book_entries.length} book{selectedDisposal.book_entries.length === 1 ? '' : 's'})
                   </div>
-                  <div className="overflow-x-auto">
+                  <div className="ap-table-scroll">
                     <table className="w-full text-left text-[11px] border-collapse">
                       <thead className="border-b border-slate-200 dark:border-slate-800 text-slate-400 uppercase text-[10px]">
                         <tr>

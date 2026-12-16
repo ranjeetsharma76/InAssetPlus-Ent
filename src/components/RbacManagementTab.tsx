@@ -1,3 +1,4 @@
+import { TableSkeletonRows } from './ui/TableSkeleton.tsx';
 import React, { useState, useEffect } from 'react';
 import { User, Company, Employee, RoleCode, InAssetAppId, Site, RbacRoleItem } from '../types/inasset.ts';
 import { fetchJson } from '../lib/api.ts';
@@ -452,8 +453,8 @@ export const RbacManagementTab: React.FC<RbacManagementTabProps> = ({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+        <div className="ap-table-scroll">
+          <table className="w-full text-left border-collapse text-xs" aria-busy={loading}>
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider">
                 <th className="py-3 px-4">User & Username</th>
@@ -468,11 +469,7 @@ export const RbacManagementTab: React.FC<RbacManagementTabProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {loading ? (
-                <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-400">
-                    Loading application management users...
-                  </td>
-                </tr>
+                <TableSkeletonRows columns={8} />
               ) : (
                 users.map((u) => {
                   const isAd = u.auth_provider === 'ACTIVE_DIRECTORY' || Boolean(u.ad_upn);
@@ -645,7 +642,7 @@ export const RbacManagementTab: React.FC<RbacManagementTabProps> = ({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="ap-table-scroll">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider">

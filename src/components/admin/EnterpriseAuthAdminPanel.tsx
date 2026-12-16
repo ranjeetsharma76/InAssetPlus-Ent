@@ -1332,7 +1332,7 @@ export const EnterpriseAuthAdminPanel: React.FC<EnterpriseAuthAdminPanelProps> =
                 No external identities linked yet. All authorization remains governed by Enterprise RBAC on internal AssetPlus accounts.
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="ap-table-scroll">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                     <tr>

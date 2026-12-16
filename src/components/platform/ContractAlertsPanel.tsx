@@ -124,7 +124,7 @@ export const ContractAlertsPanel: React.FC<ContractAlertsPanelProps> = ({
       </div>
 
       {/* Mini KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 text-xs">
+      <div className="ap-kpi-grid divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 text-xs">
         <div className="px-4 py-3">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Active Contract Alerts

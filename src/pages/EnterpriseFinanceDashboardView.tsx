@@ -492,7 +492,7 @@ export const EnterpriseFinanceDashboardView: React.FC<EnterpriseFinanceDashboard
       )}
 
       {/* 4 CFO Executive Financial Metric Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="ap-kpi-grid gap-4">
         <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs min-w-0">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
             Gross Acquisition Cost
@@ -643,7 +643,7 @@ export const EnterpriseFinanceDashboardView: React.FC<EnterpriseFinanceDashboard
               <span>CSV</span>
             </button>
           </div>
-          <div className="overflow-x-auto">
+          <div className="ap-table-scroll">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-100/70 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold uppercase text-[10px]">
                 <tr>
@@ -724,7 +724,7 @@ export const EnterpriseFinanceDashboardView: React.FC<EnterpriseFinanceDashboard
               <span>CSV</span>
             </button>
           </div>
-          <div className="overflow-x-auto">
+          <div className="ap-table-scroll">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-100/70 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold uppercase text-[10px]">
                 <tr>
@@ -821,7 +821,7 @@ export const EnterpriseFinanceDashboardView: React.FC<EnterpriseFinanceDashboard
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="ap-table-scroll">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-100/70 dark:bg-slate-800/70 text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800 uppercase text-[10px]">
                 <tr>

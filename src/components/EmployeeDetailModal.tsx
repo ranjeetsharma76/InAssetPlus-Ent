@@ -1,3 +1,4 @@
+import { TableLoadingPlaceholder } from './ui/TableSkeleton.tsx';
 import React, { useState, useEffect } from 'react';
 import { Employee, Asset, User } from '../types/inasset.ts';
 import { fetchJson, downloadAuthenticatedFile } from '../lib/api.ts';
@@ -18,7 +19,6 @@ import {
   Download,
   Search,
   CheckCircle2,
-  Clock,
   ChevronRight,
 } from 'lucide-react';
 
@@ -302,17 +302,14 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
           </div>
 
           {loading ? (
-            <div className="py-12 flex items-center justify-center text-slate-400 text-xs">
-              <Clock className="w-4 h-4 animate-spin mr-2 text-indigo-600 dark:text-indigo-400" />
-              Loading allocated inventory...
-            </div>
+            <TableLoadingPlaceholder label="Loading allocated inventory..." />
           ) : filteredAssets.length === 0 ? (
             <div className="py-12 text-center bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-xs">
               <Boxes className="w-8 h-8 text-slate-300 mx-auto mb-2" />
               {searchTerm ? 'No allocated assets match your search.' : 'No assets are currently assigned to this custodian.'}
             </div>
           ) : (
-            <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-2xs">
+            <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-2xs ap-table-scroll">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold">
                   <tr>

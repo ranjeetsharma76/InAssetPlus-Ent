@@ -78,8 +78,8 @@ export const FinancialBookSelector: React.FC<FinancialBookSelectorProps> = ({
   const activeBook = books.find((b) => Number(b.id) === Number(selectedBookId)) || null;
 
   return (
-    <div className={`inline-flex items-center gap-1.5 ${className}`}>
-      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap">
+    <div className={`inline-flex min-w-0 max-w-full items-center gap-1.5 ${className}`}>
+      <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap">
         <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
         <span>{label}:</span>
       </span>
@@ -99,7 +99,7 @@ export const FinancialBookSelector: React.FC<FinancialBookSelectorProps> = ({
         aria-label="Select Financial Book"
         className={`${
           compact ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'
-        } font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 cursor-pointer max-w-[270px]`}
+        } w-64 min-w-0 truncate font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 cursor-pointer`}
       >
         {includeAllOption && <option value="">{allOptionLabel}</option>}
         {books.length === 0 && !includeAllOption && (

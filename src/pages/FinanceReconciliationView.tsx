@@ -1,3 +1,4 @@
+import { TableSkeletonRows } from '../components/ui/TableSkeleton.tsx';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   AlertTriangle,
@@ -111,7 +112,7 @@ export const FinanceReconciliationView: React.FC<FinanceReconciliationViewProps>
   onOpenApp,
 }) => {
   const [discrepancies, setDiscrepancies] = useState<VerificationDiscrepancyRecord[]>([]);
-  const [loadingDisc, setLoadingDisc] = useState(false);
+  const [loadingDisc, setLoadingDisc] = useState(true);
   const [discError, setDiscError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<ReconFilter>('ALL');
   const [domainFilter, setDomainFilter] = useState<DomainFilter>('ALL');
@@ -122,7 +123,7 @@ export const FinanceReconciliationView: React.FC<FinanceReconciliationViewProps>
   // Book-scoped GL Posting Batches state
   const [selectedBookId, setSelectedBookId] = useState<number | null>(null);
   const [postingBatches, setPostingBatches] = useState<any[]>([]);
-  const [loadingBatches, setLoadingBatches] = useState(false);
+  const [loadingBatches, setLoadingBatches] = useState(true);
 
   const loadDiscrepancies = useCallback(async () => {
     setLoadingDisc(true);
@@ -699,7 +700,7 @@ export const FinanceReconciliationView: React.FC<FinanceReconciliationViewProps>
       )}
 
       {/* 4 Executive Audit KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="ap-kpi-grid gap-4">
         {/* KPI 1: Total Active System Book Value */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-2xs">
           <div className="flex items-center justify-between">
@@ -933,7 +934,7 @@ export const FinanceReconciliationView: React.FC<FinanceReconciliationViewProps>
 
       {/* Book-Scoped GL Posting Batches Reconciliation Card */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xs">
-        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
+        <div className="ap-table-toolbar px-5 py-1 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
           <div>
             <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
               GL Posting Batches by Financial Book
@@ -951,8 +952,8 @@ export const FinanceReconciliationView: React.FC<FinanceReconciliationViewProps>
             compact
           />
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
+        <div className="ap-table-scroll">
+          <table className="w-full text-left text-xs border-collapse" aria-busy={loadingBatches}>
             <thead className="bg-slate-100/70 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold uppercase text-[10px]">
               <tr>
                 <th className="px-4 py-2.5">Batch #</th>
@@ -967,11 +968,7 @@ export const FinanceReconciliationView: React.FC<FinanceReconciliationViewProps>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
               {loadingBatches ? (
-                <tr>
-                  <td colSpan={8} className="px-4 py-6 text-center text-slate-400">
-                    Loading GL posting batches...
-                  </td>
-                </tr>
+                <TableSkeletonRows columns={8} />
               ) : postingBatches.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-4 py-6 text-center text-slate-400">

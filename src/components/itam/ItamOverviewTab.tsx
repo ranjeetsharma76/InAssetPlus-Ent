@@ -426,7 +426,7 @@ export const ItamOverviewTab: React.FC<ItamOverviewTabProps> = ({
       {/* ========================================================= */}
       {/* ROW 1: 6 ITAM EXECUTIVE KPI CARDS                         */}
       {/* ========================================================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5">
+      <div className="ap-kpi-grid gap-3.5">
         {/* 1. Managed IT Endpoints */}
         <button
           onClick={() => onNavigateTab('itam-hardware')}

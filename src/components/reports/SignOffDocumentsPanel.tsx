@@ -294,7 +294,7 @@ export const SignOffDocumentsPanel: React.FC<SignOffDocumentsPanelProps> = ({
                 </div>
               </div>
 
-              <div className="border border-slate-300 rounded-lg overflow-hidden">
+              <div className="border border-slate-300 rounded-lg overflow-hidden ap-table-scroll">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead className="bg-slate-100 border-b border-slate-300 text-slate-700 font-bold">
                     <tr>
@@ -389,7 +389,7 @@ export const SignOffDocumentsPanel: React.FC<SignOffDocumentsPanelProps> = ({
                 </div>
               </div>
 
-              <div className="border border-slate-300 rounded-lg overflow-hidden">
+              <div className="border border-slate-300 rounded-lg overflow-hidden ap-table-scroll">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead className="bg-slate-100 border-b border-slate-300 text-slate-700 font-bold">
                     <tr>

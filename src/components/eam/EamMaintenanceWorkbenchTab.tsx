@@ -384,7 +384,7 @@ export const EamMaintenanceWorkbenchTab: React.FC<EamMaintenanceWorkbenchTabProp
       />
 
       {/* Reliability KPI Strip */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="ap-kpi-grid gap-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="text-xs font-medium text-slate-500">PM Compliance</div>
           <div className="mt-1 text-xl font-bold text-emerald-700">

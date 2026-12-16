@@ -530,7 +530,7 @@ export const InAssetHubView: React.FC<InAssetHubViewProps> = ({
   );
 
   return (
-    <div className="w-full max-w-[1640px] mx-auto space-y-6 pb-10">
+    <div className="w-full space-y-6 pb-10">
       <section className="ap-surface border rounded-lg overflow-hidden">
         <div className="px-5 sm:px-6 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="min-w-0 space-y-1">

@@ -1,3 +1,4 @@
+import { TableLoadingPlaceholder } from '../ui/TableSkeleton.tsx';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Company, User } from '../../types/inasset.ts';
 import { fetchJson, downloadAuthenticatedFile } from '../../lib/api.ts';
@@ -337,10 +338,7 @@ export const ScheduledReportsPanel: React.FC<ScheduledReportsPanelProps> = ({
 
       {/* Schedules List */}
       {loading ? (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-14 text-center text-xs text-slate-400">
-          <Clock className="w-5 h-5 animate-spin mx-auto mb-2 text-indigo-600" />
-          Loading scheduled report definitions...
-        </div>
+        <TableLoadingPlaceholder label="Loading scheduled report definitions..." />
       ) : schedules.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-12 text-center space-y-3">
           <CalendarClock className="w-8 h-8 text-slate-400 mx-auto" />
@@ -361,7 +359,7 @@ export const ScheduledReportsPanel: React.FC<ScheduledReportsPanelProps> = ({
         </div>
       ) : (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-2xs">
-          <div className="overflow-x-auto">
+          <div className="ap-table-scroll">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold">
                 <tr>
@@ -524,13 +522,13 @@ export const ScheduledReportsPanel: React.FC<ScheduledReportsPanelProps> = ({
           </div>
 
           {historyLoading ? (
-            <div className="p-8 text-center text-xs text-slate-400">Loading run history...</div>
+            <TableLoadingPlaceholder label="Loading run history..." />
           ) : historyRuns.length === 0 ? (
             <div className="p-8 text-center text-xs text-slate-400">
               No execution runs recorded yet. Click "Run Now" to generate the first snapshot.
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="ap-table-scroll">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold">
                   <tr>

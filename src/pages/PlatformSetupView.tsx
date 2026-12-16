@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, startTransition, useEffect, useState } from 'react';
 import { User } from '../types/inasset.ts';
 import { EditionProfile } from '../../shared/editionProfile.ts';
 import { WorkspaceLoader } from '../components/WorkspaceLoader.tsx';
@@ -49,19 +49,14 @@ export const PlatformSetupView: React.FC<PlatformSetupViewProps> = ({
   onNavigateTab,
 }) => {
   const allowMigration = !edition || edition.features.dbMigration;
-  const [subTab, setSubTab] = useState<PlatformSetupSubTab>(() =>
+  const [localSubTab, setLocalSubTab] = useState<PlatformSetupSubTab>(() =>
     resolveInitialSubTab(currentTab, allowMigration)
   );
+  const subTab = onNavigateTab ? resolveInitialSubTab(currentTab, allowMigration) : localSubTab;
 
   useEffect(() => {
-    if (currentTab === 'admin-db-migration' && allowMigration) {
-      setSubTab('migration');
-    } else if (currentTab === 'admin-secrets') {
-      setSubTab('secrets');
-    } else if (currentTab === 'admin-sso' || currentTab === 'admin-setup') {
-      setSubTab('sso');
-    }
-  }, [currentTab, allowMigration]);
+    if (!onNavigateTab) setLocalSubTab(resolveInitialSubTab(currentTab, allowMigration));
+  }, [currentTab, allowMigration, onNavigateTab]);
 
   const tabItems: EnterpriseTabItem[] = [
     { id: 'sso', label: 'Directory & SSO Federation', icon: Network },
@@ -72,18 +67,18 @@ export const PlatformSetupView: React.FC<PlatformSetupViewProps> = ({
   ];
 
   const handleSelectSubTab = (nextId: string) => {
-    const typed = nextId as PlatformSetupSubTab;
-    setSubTab(typed);
     if (onNavigateTab) {
-      if (typed === 'migration') onNavigateTab('admin-db-migration');
-      else if (typed === 'secrets') onNavigateTab('admin-secrets');
+      if (nextId === 'migration') onNavigateTab('admin-db-migration');
+      else if (nextId === 'secrets') onNavigateTab('admin-secrets');
       else onNavigateTab('admin-sso');
+    } else {
+      startTransition(() => setLocalSubTab(nextId as PlatformSetupSubTab));
     }
   };
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+      <div className="pb-1">
         <EnterpriseTabs
           items={tabItems}
           activeId={subTab}
@@ -92,7 +87,7 @@ export const PlatformSetupView: React.FC<PlatformSetupViewProps> = ({
         />
       </div>
 
-      <Suspense fallback={<WorkspaceLoader label="Loading infrastructure module..." />}>
+      <Suspense fallback={<WorkspaceLoader label="Loading infrastructure module..." reserveContentSpace />}>
         {subTab === 'sso' && (
           <div className="space-y-5">
             <InAssetPageHeader

@@ -1,3 +1,4 @@
+import { TableLoadingPlaceholder } from '../components/ui/TableSkeleton.tsx';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Employee, Asset, User, Company, AssetCategory, Site } from '../types/inasset.ts';
 import { fetchJson, downloadAuthenticatedFile } from '../lib/api.ts';
@@ -14,7 +15,6 @@ import {
   RotateCcw,
   Boxes,
   ChevronDown,
-  Clock,
   Briefcase,
   ClipboardList,
   FileSpreadsheet,
@@ -773,10 +773,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
 
           {ageLoading ? (
-            <div className="py-16 text-center text-slate-400 text-xs">
-              <Clock className="w-5 h-5 animate-spin mx-auto mb-2 text-indigo-600 dark:text-indigo-400" />
-              Calculating asset vintage distribution...
-            </div>
+            <TableLoadingPlaceholder label="Calculating asset vintage distribution..." />
           ) : !ageData?.brackets ? (
             <div className="py-16 text-center text-slate-400 text-xs">No age data available.</div>
           ) : (
@@ -852,7 +849,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto shadow-2xs">
+                  <div className="border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs ap-table-scroll">
                     <table className="w-full text-left text-xs">
                       <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold">
                         <tr>
@@ -936,10 +933,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
 
           {locationLoading ? (
-            <div className="py-16 text-center text-slate-400 text-xs">
-              <Clock className="w-5 h-5 animate-spin mx-auto mb-2 text-indigo-600 dark:text-indigo-400" />
-              Calculating location rollup...
-            </div>
+            <TableLoadingPlaceholder label="Calculating location rollup..." />
           ) : !locationData?.sites ? (
             <div className="py-16 text-center text-slate-400 text-xs">No location data found.</div>
           ) : (
@@ -1015,7 +1009,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       </button>
                     </div>
 
-                    <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto shadow-2xs">
+                    <div className="border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs ap-table-scroll">
                       <table className="w-full text-left text-xs">
                         <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold">
                           <tr>
@@ -1098,10 +1092,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
 
           {custodyLoading ? (
-            <div className="py-16 text-center text-slate-400 text-xs">
-              <Clock className="w-5 h-5 animate-spin mx-auto mb-2 text-indigo-600 dark:text-indigo-400" />
-              Loading employee custody records...
-            </div>
+            <TableLoadingPlaceholder label="Loading employee custody records..." />
           ) : !custodyProfile ? (
             <div className="py-16 text-center text-slate-400 text-xs">Select an employee to view custody.</div>
           ) : (

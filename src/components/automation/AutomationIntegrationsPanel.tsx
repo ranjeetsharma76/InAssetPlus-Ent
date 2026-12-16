@@ -535,7 +535,7 @@ export const AutomationIntegrationsPanel: React.FC<AutomationIntegrationsPanelPr
             <h3 className="text-sm font-semibold text-slate-900 mb-3">
               Lease-Locked Automation Schedules
             </h3>
-            <div className="overflow-x-auto">
+            <div className="ap-table-scroll">
               <table className="min-w-full text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-slate-500">
@@ -601,7 +601,7 @@ export const AutomationIntegrationsPanel: React.FC<AutomationIntegrationsPanelPr
             {jobRuns.length === 0 ? (
               <p className="text-xs text-slate-500">No job executions recorded yet.</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="ap-table-scroll">
                 <table className="min-w-full text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 text-left text-slate-500">
@@ -787,7 +787,7 @@ export const AutomationIntegrationsPanel: React.FC<AutomationIntegrationsPanelPr
             {rules.length === 0 ? (
               <p className="text-xs text-slate-500">No notification routing rules configured yet.</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="ap-table-scroll">
                 <table className="min-w-full text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 text-left text-slate-500">
@@ -1025,7 +1025,7 @@ export const AutomationIntegrationsPanel: React.FC<AutomationIntegrationsPanelPr
           {endpoints.length === 0 ? (
             <p className="text-xs text-slate-500">No webhook or ERP connectors registered yet.</p>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="ap-table-scroll">
               <table className="min-w-full text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-slate-500">
@@ -1134,7 +1134,7 @@ export const AutomationIntegrationsPanel: React.FC<AutomationIntegrationsPanelPr
             {outboxEvents.length === 0 ? (
               <p className="text-xs text-slate-500">No outbox events match the selected filter.</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="ap-table-scroll">
                 <table className="min-w-full text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 text-left text-slate-500">

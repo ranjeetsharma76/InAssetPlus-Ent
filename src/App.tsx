@@ -3,7 +3,7 @@
  * Slim Root Orchestrator with App-Level Code Splitting & URL Routing
  */
 
-import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense, lazy, startTransition } from 'react';
 import {
   User,
   Company,
@@ -36,6 +36,7 @@ import { parseWorkspaceHash, syncBrowserHash } from './lib/workspaceRouting.ts';
 import { Header } from './components/Header.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { WorkspaceLoader } from './components/WorkspaceLoader.tsx';
+import { PageContainer } from './components/layout/PageContainer.tsx';
 import { FeedbackHost } from './components/ui/FeedbackProvider.tsx';
 import { ErrorBoundary } from './components/ui/ErrorBoundary.tsx';
 import {
@@ -200,19 +201,30 @@ export default function App() {
     [currentUser, activeEdition]
   );
 
+  useEffect(() => {
+    if (!isMobileSidebarOpen) return;
+    const desktop = window.matchMedia('(min-width: 64rem)');
+    const closeOnDesktop = () => {
+      if (desktop.matches) setIsMobileSidebarOpen(false);
+    };
+    closeOnDesktop();
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
+  }, [isMobileSidebarOpen]);
+
   // Global Ctrl+K / Cmd+K shortcut for Command Palette
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        if (currentUser) {
+        if (currentUser && !isMobileSidebarOpen) {
           setIsCommandPaletteOpen((prev) => !prev);
         }
       }
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [currentUser]);
+  }, [currentUser, isMobileSidebarOpen]);
 
   // Browser Back / Forward URL Hash sync
   useEffect(() => {
@@ -220,9 +232,12 @@ export default function App() {
     const handleHashChange = () => {
       const parsed = parseWorkspaceHash(window.location.hash, allowedApps);
       if (parsed) {
-        setActiveWorkspace(parsed.workspace);
-        setCurrentTab(parsed.tab);
-        setSelectedAssetId(parsed.assetId);
+        setIsMobileSidebarOpen(false);
+        startTransition(() => {
+          setActiveWorkspace(parsed.workspace);
+          setCurrentTab(parsed.tab);
+          setSelectedAssetId(parsed.assetId);
+        });
       }
     };
     window.addEventListener('hashchange', handleHashChange);
@@ -236,9 +251,11 @@ export default function App() {
       assetId: number | null = null,
       replace = false
     ) => {
-      setActiveWorkspace(workspace);
-      setCurrentTab(tab);
-      setSelectedAssetId(assetId);
+      startTransition(() => {
+        setActiveWorkspace(workspace);
+        setCurrentTab(tab);
+        setSelectedAssetId(assetId);
+      });
       setIsMobileSidebarOpen(false);
       syncBrowserHash(workspace, tab, assetId, replace);
     },
@@ -1025,7 +1042,7 @@ export default function App() {
         asOfDate,
       }}
     >
-    <div className="h-dvh w-full overflow-hidden ap-canvas flex flex-col font-sans antialiased selection:bg-[var(--ap-primary)] selection:text-white transition-colors duration-150">
+    <div className="ap-app-shell w-full ap-canvas flex flex-col font-sans antialiased selection:bg-[var(--ap-primary)] selection:text-white transition-colors duration-150">
       {/* Standardized Global Enterprise Header */}
       <Header
         currentUser={currentUser}
@@ -1052,6 +1069,7 @@ export default function App() {
         onToggleTheme={handleToggleTheme}
         onLogout={handleLogout}
         onToggleSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
+        isMobileSidebarOpen={isMobileSidebarOpen}
         onOpenPreferences={() => setIsPreferencesOpen(true)}
         onOpenSecurity={
           allowedApps.includes('admin')
@@ -1099,12 +1117,12 @@ export default function App() {
         />
 
         {/* Workspace Column: Contextual Breadcrumbs + Main Content Viewport */}
-        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden" inert={isMobileSidebarOpen}>
           <EnterpriseBreadcrumbBar
             items={breadcrumbItems}
             contextLabel={breadcrumbContextLabel}
           />
-          <main className="flex-1 overflow-y-auto min-w-0 p-3 sm:p-5 lg:p-6">
+          <PageContainer routeKey={`${activeWorkspace}:${currentTab}:${selectedAssetId ?? ''}`}>
           {workspaceLoadError && (
             <div
               role="alert"
@@ -1137,13 +1155,13 @@ export default function App() {
             </div>
           )}
           {loading && !assets.length && activeWorkspace !== 'hub' ? (
-            <WorkspaceLoader label="Loading AssetPlus Workspace..." />
+            <WorkspaceLoader label="Loading AssetPlus Workspace..." reserveContentSpace />
           ) : (
             <ErrorBoundary
               scope="workspace"
               resetKey={`${activeWorkspace}:${currentTab}:${selectedAssetId ?? ''}:${selectedCompanyId ?? 'all'}`}
             >
-            <Suspense fallback={<WorkspaceLoader label="Loading workspace..." />}>
+            <Suspense fallback={<WorkspaceLoader label="Loading workspace..." reserveContentSpace />}>
               {activeWorkspace === 'hub' && (
                 <InAssetHubView
                   currentUser={currentUser}
@@ -1378,7 +1396,7 @@ export default function App() {
             </Suspense>
             </ErrorBoundary>
           )}
-          </main>
+          </PageContainer>
         </div>
       </div>
 

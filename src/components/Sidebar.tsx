@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronLeft,
@@ -59,9 +59,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const showLabels = !isCollapsed || isMobileOpen;
   const [toggledIds, setToggledIds] = useState<Record<string, boolean>>({});
+  const closeButton = useRef<HTMLButtonElement>(null);
 
-  const toggleExpanded = (itemId: string, currentlyExpanded: boolean) => {
-    setToggledIds((prev) => ({ ...prev, [itemId]: !currentlyExpanded }));
+  useEffect(() => {
+    if (!isMobileOpen) return;
+    closeButton.current?.focus({ preventScroll: true });
+    return () => {
+      const trigger = document.getElementById('mobile-navigation-toggle');
+      if (trigger?.getClientRects().length) trigger.focus({ preventScroll: true });
+    };
+  }, [isMobileOpen]);
+
+  const toggleExpanded = (itemId: string) => {
+    setToggledIds((prev) => ({ ...prev, [itemId]: !prev[itemId] }));
   };
 
   const sections = useMemo(
@@ -107,10 +117,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
       )}
 
       <aside
+        id="primary-enterprise-navigation"
         aria-label="Primary enterprise navigation"
-        className={`ap-sidebar ap-sidebar-border border-r flex flex-col shrink-0 select-none h-full overflow-y-auto transition-all duration-200 ease-in-out ${
+        onKeyDown={(event) => {
+          if (isMobileOpen && event.key === 'Escape') {
+            event.preventDefault();
+            onCloseMobile?.();
+          }
+        }}
+        className={`ap-sidebar ap-sidebar-border border-r flex flex-col shrink-0 select-none h-full overflow-y-auto ${
           isMobileOpen
-            ? 'fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] shadow-2xl flex'
+            ? 'fixed inset-y-0 left-0 z-50 w-[min(18rem,85vw)] shadow-2xl lg:static lg:w-60 lg:shadow-none'
             : isCollapsed
             ? 'hidden lg:flex w-16'
             : 'hidden lg:flex w-60'
@@ -144,7 +161,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               onClick={onCloseMobile}
-              className="lg:hidden p-1.5 rounded-md ap-sidebar-item transition cursor-pointer"
+              ref={closeButton}
+              className="lg:hidden grid place-items-center size-10 rounded-md ap-sidebar-item transition cursor-pointer"
               aria-label="Close navigation menu"
             >
               <X className="w-4 h-4" />
@@ -153,7 +171,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Consolidated 5-Section Role-Aware Navigation */}
-        <nav className="flex-1 py-2.5 px-2 space-y-4 overflow-y-auto">
+        <nav className={`flex-1 min-h-0 py-2.5 px-2 space-y-4 overflow-y-auto ${showLabels ? '[scrollbar-gutter:stable]' : ''}`}>
           {sections.map((section) => (
             <div key={section.id} className="space-y-0.5">
               {showLabels ? (
@@ -169,7 +187,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   const Icon = item.icon;
                   const isActive = isConsolidatedItemActive(item, activeWorkspace, currentTab);
                   const hasSubItems = Boolean(showLabels && item.subItems && item.subItems.length > 0);
-                  const isExpanded = hasSubItems && (toggledIds[item.id] !== undefined ? toggledIds[item.id] : isActive);
+                  const isExpanded = hasSubItems && Boolean(toggledIds[item.id]);
 
                   return (
                     <li key={item.id}>
@@ -228,7 +246,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         {hasSubItems && (
                           <button
                             type="button"
-                            onClick={() => toggleExpanded(item.id, isExpanded)}
+                            onClick={() => toggleExpanded(item.id)}
                             aria-expanded={isExpanded}
                             aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${item.label} sub-modules`}
                             className="p-1.5 rounded-md ap-sidebar-item transition cursor-pointer shrink-0 opacity-75 hover:opacity-100"

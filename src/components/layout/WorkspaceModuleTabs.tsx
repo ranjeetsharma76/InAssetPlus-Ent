@@ -44,12 +44,13 @@ export const WorkspaceModuleTabs: React.FC<WorkspaceModuleTabsProps> = ({
   }));
 
   return (
-    <div className="mb-5 -mt-1">
+    <div className="ap-workspace-tabs-container mb-5 -mt-1">
       <EnterpriseTabs
         items={tabItems}
         activeId={activeSub.tab}
         onChange={onSelectTab}
         ariaLabel={ariaLabel}
+        className="ap-workspace-tabs"
       />
     </div>
   );

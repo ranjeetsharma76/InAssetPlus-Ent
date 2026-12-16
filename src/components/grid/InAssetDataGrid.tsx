@@ -684,7 +684,7 @@ export function InAssetDataGrid<T extends Record<string, any>>({
   return (
     <div className="ap-surface rounded-lg border overflow-hidden flex flex-col">
       {/* 1. Enterprise Toolbar */}
-      <div className="px-3 sm:px-3.5 py-2.5 ap-surface-subtle border-b ap-divider flex items-center justify-between gap-2.5 flex-wrap">
+      <div className="ap-table-toolbar px-3 sm:px-3.5 py-1.5 ap-surface-subtle border-b ap-divider flex items-center justify-between gap-2.5 flex-wrap">
         {/* Left: Quick Search Box */}
         <div className="relative w-full sm:w-auto sm:min-w-[240px] flex-1 max-w-md min-w-0">
           <Search className="w-3.5 h-3.5 ap-text-subtle absolute left-2.5 top-2.5 pointer-events-none" />
@@ -1353,8 +1353,8 @@ export function InAssetDataGrid<T extends Record<string, any>>({
       )}
 
       {/* 2. Responsive Table Container */}
-      <div className="overflow-x-auto ap-scroll-x w-full min-h-[220px] relative">
-        <table className="w-full text-left border-collapse text-xs">
+      <div className="ap-scroll-x w-full relative ap-table-scroll">
+        <table className="w-full text-left border-collapse text-xs" aria-busy={loading}>
           <thead className="sticky top-0 z-20 select-none">
             <tr>
               {selectable && (

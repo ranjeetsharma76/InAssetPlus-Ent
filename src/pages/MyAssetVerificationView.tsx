@@ -153,7 +153,7 @@ export const MyAssetVerificationView: React.FC<MyAssetVerificationViewProps> = (
       )}
 
       {/* Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="ap-kpi-grid gap-4">
         <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
           <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase">Assigned Assets</span>
           <div className="text-2xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-slate-100 mt-1">{totalCount}</div>

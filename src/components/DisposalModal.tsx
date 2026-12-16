@@ -899,7 +899,7 @@ export const DisposalModal: React.FC<DisposalModalProps> = ({
                     </span>
                   </div>
                 )}
-                <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 ap-table-scroll">
                   <table className="w-full text-left text-[11px] border-collapse">
                     <thead className="bg-slate-100/70 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400 uppercase text-[10px]">
                       <tr>

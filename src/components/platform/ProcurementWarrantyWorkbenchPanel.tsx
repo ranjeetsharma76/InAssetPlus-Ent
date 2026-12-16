@@ -1089,7 +1089,7 @@ export const ProcurementWarrantyWorkbenchPanel: React.FC<ProcurementWarrantyWork
               </form>
             )}
 
-            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 ap-table-scroll">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase text-[10px]">
                   <tr>
@@ -1270,7 +1270,7 @@ export const ProcurementWarrantyWorkbenchPanel: React.FC<ProcurementWarrantyWork
               </form>
             )}
 
-            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 ap-table-scroll">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase text-[10px]">
                   <tr>

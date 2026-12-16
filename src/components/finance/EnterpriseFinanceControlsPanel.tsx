@@ -1,3 +1,4 @@
+import { EnterpriseCardTable } from '../ui/EnterprisePrimitives.tsx';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   AlertTriangle,
@@ -333,7 +334,7 @@ export const EnterpriseFinanceControlsPanel: React.FC<Props> = ({
                 {glRecon.summary.isBalanced ? 'Balanced Double-Entry Ledger' : 'Unbalanced'}
               </div>
             </div>
-            <table className="w-full text-left">
+            <EnterpriseCardTable className="w-full text-left">
               <thead className="bg-slate-50 dark:bg-slate-800/60">
                 <tr><th className="px-3 py-2">Account</th><th className="px-3 py-2">Name</th><th className="px-3 py-2 text-right">Debit</th><th className="px-3 py-2 text-right">Credit</th><th className="px-3 py-2 text-right">Net</th></tr>
               </thead>
@@ -349,13 +350,13 @@ export const EnterpriseFinanceControlsPanel: React.FC<Props> = ({
                 ))}
                 {glRecon.accounts.length === 0 && <tr><td colSpan={5} className="px-3 py-4 text-center text-slate-400">No posted GL entries for this book yet.</td></tr>}
               </tbody>
-            </table>
+            </EnterpriseCardTable>
           </div>
         )
       )}
 
       {tab === 'opening_balances' && (
-        <div className="overflow-x-auto text-xs">
+        <div className="text-xs ap-table-scroll">
           <table className="w-full text-left">
             <thead className="bg-slate-50 dark:bg-slate-800/60">
               <tr><th className="px-3 py-2">Asset</th><th className="px-3 py-2">Book</th><th className="px-3 py-2">Effective Date</th><th className="px-3 py-2 text-right">Opening Acc Dep</th><th className="px-3 py-2 text-right">Opening NBV</th><th className="px-3 py-2">Status</th></tr>
@@ -385,7 +386,7 @@ export const EnterpriseFinanceControlsPanel: React.FC<Props> = ({
               <p>{taxLedger.statutoryDisclosure.disclaimer}</p>
             </div>
           )}
-          <div className="overflow-x-auto">
+          <div className="ap-table-scroll">
             <table className="w-full text-left">
               <thead className="bg-slate-50 dark:bg-slate-800/60">
                 <tr><th className="px-3 py-2">FY</th><th className="px-3 py-2">Block</th><th className="px-3 py-2 text-right">Opening WDV</th><th className="px-3 py-2 text-right">Normal Depr</th><th className="px-3 py-2 text-right">Closing WDV</th><th className="px-3 py-2 text-right">Sec 50 STCG/STCL</th><th className="px-3 py-2">Status</th></tr>
@@ -430,7 +431,7 @@ export const EnterpriseFinanceControlsPanel: React.FC<Props> = ({
               <div className="px-3 py-2 bg-slate-50 dark:bg-slate-800/60 font-bold text-[11px] uppercase tracking-wider text-slate-600 dark:text-slate-300">
                 Schedule III (Amended 2021) CWIP Ageing Schedule
               </div>
-              <table className="w-full text-left">
+              <EnterpriseCardTable className="w-full text-left">
                 <thead className="bg-slate-50/70 dark:bg-slate-900/60 text-[10px] uppercase text-slate-500">
                   <tr>
                     <th className="px-3 py-2">CWIP Classification</th>
@@ -459,7 +460,7 @@ export const EnterpriseFinanceControlsPanel: React.FC<Props> = ({
                     <td className="px-3 py-2 text-right font-bold">{cwipReport.scheduleIIIAgeing.projectsTemporarilySuspended?.total}</td>
                   </tr>
                 </tbody>
-              </table>
+              </EnterpriseCardTable>
             </div>
           )}
 
@@ -509,7 +510,7 @@ export const EnterpriseFinanceControlsPanel: React.FC<Props> = ({
             </div>
           )}
 
-          <table className="w-full text-left">
+          <EnterpriseCardTable className="w-full text-left">
             <thead className="bg-slate-50 dark:bg-slate-800/60">
               <tr><th className="px-3 py-2">CWIP Code</th><th className="px-3 py-2">Title</th><th className="px-3 py-2 text-right">Budget</th><th className="px-3 py-2 text-right">Accumulated Cost</th><th className="px-3 py-2">Status</th></tr>
             </thead>
@@ -525,7 +526,7 @@ export const EnterpriseFinanceControlsPanel: React.FC<Props> = ({
               ))}
               {cwipReport.projects.length === 0 && <tr><td colSpan={5} className="px-3 py-4 text-center text-slate-400">No CWIP projects recorded yet.</td></tr>}
             </tbody>
-          </table>
+          </EnterpriseCardTable>
         </div>
       )}
     </div>

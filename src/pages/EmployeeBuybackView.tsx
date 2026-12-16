@@ -968,7 +968,7 @@ export const EmployeeBuybackView: React.FC<{
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="ap-kpi-grid gap-4">
         <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Eligible IT Assets</div>
           <div className="text-2xl font-extrabold text-indigo-700 dark:text-indigo-300 mt-1.5 font-mono tabular-nums">

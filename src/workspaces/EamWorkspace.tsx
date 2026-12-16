@@ -164,7 +164,7 @@ export const EamWorkspace: React.FC<EamWorkspaceProps> = ({
   };
 
   if (loading && eamAssets.length === 0) {
-    return <WorkspaceLoader label="Loading EAM (Enterprise Asset Management) Workspace..." />;
+    return <WorkspaceLoader label="Loading EAM (Enterprise Asset Management) Workspace..." reserveContentSpace />;
   }
 
   const isLifecycleTab = currentTab in EAM_LIFECYCLE_TAB_MAP;
@@ -261,7 +261,7 @@ export const EamWorkspace: React.FC<EamWorkspaceProps> = ({
       )}
 
       {isLifecycleTab && (
-        <Suspense fallback={<WorkspaceLoader label="Loading EAM Lifecycle module..." />}>
+        <Suspense fallback={<WorkspaceLoader label="Loading EAM Lifecycle module..." reserveContentSpace />}>
           <AssetLifecycleView
             domain="EAM"
             currentUser={currentUser}
@@ -283,7 +283,7 @@ export const EamWorkspace: React.FC<EamWorkspaceProps> = ({
       )}
 
       {currentTab === 'eam-catalog' && (
-        <Suspense fallback={<WorkspaceLoader label="Loading Equipment Catalog..." />}>
+        <Suspense fallback={<WorkspaceLoader label="Loading Equipment Catalog..." reserveContentSpace />}>
           <AssetCatalogView
             domain="EAM"
             currentUser={currentUser}
@@ -317,7 +317,7 @@ export const EamWorkspace: React.FC<EamWorkspaceProps> = ({
       )}
 
       {currentTab === 'eam-reports' && (
-        <Suspense fallback={<WorkspaceLoader label="Loading EAM Reports..." />}>
+        <Suspense fallback={<WorkspaceLoader label="Loading EAM Reports..." reserveContentSpace />}>
           <ReportsView
             domain="EAM"
             currentUser={currentUser}

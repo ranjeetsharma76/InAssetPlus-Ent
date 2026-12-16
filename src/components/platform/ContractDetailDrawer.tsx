@@ -320,7 +320,7 @@ export const ContractDetailDrawer: React.FC<ContractDetailDrawerProps> = ({
 
         {/* Summary KPI Strip */}
         {contract && (
-          <div className="grid grid-cols-3 gap-3 px-6 py-3 bg-slate-50 dark:bg-slate-950/50 border-b border-slate-200 dark:border-slate-800 text-xs">
+          <div className="ap-kpi-grid gap-3 px-6 py-3 bg-slate-50 dark:bg-slate-950/50 border-b border-slate-200 dark:border-slate-800 text-xs">
             <div>
               <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 Recurring Rate
@@ -516,7 +516,7 @@ export const ContractDetailDrawer: React.FC<ContractDetailDrawerProps> = ({
                         </div>
                       </div>
                     </div>
-                    <div className="max-h-72 overflow-y-auto">
+                    <div className="max-h-72 overflow-y-auto ap-table-scroll">
                       <table className="w-full text-left border-collapse">
                         <thead className="bg-slate-50/70 dark:bg-slate-900 sticky top-0 text-[10px] uppercase tracking-wider text-slate-500 border-b border-slate-200 dark:border-slate-800">
                           <tr>

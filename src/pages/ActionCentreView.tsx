@@ -291,7 +291,7 @@ export const ActionCentreView: React.FC<ActionCentreViewProps> = ({
             </div>
 
             {/* 5-Card Executive KPI Strip */}
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mt-4 pt-4 border-t border-slate-800/80">
+            <div className="ap-kpi-grid gap-3 mt-4 pt-4 border-t border-slate-800/80">
               <button
                 type="button"
                 onClick={() => {
